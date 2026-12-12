@@ -1,0 +1,13 @@
+# Research inputs are copyrighted and contain Zyxel private keys — never publish.
+/research/
+
+# Local scratch
+*.log
+
+# Dart / Flutter build outputs
+.dart_tool/
+.packages
+pubspec.lock
+build/
+.flutter-plugins
+.flutter-plugins-dependencies

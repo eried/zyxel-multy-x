@@ -1,0 +1,11 @@
+name: multy_zapi
+description: Open-source Dart client for the Zyxel Multy X (WSQ50) local NETCONF-over-JSON "/zapi" API. Replaces the dying official cloud app.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.0.0
+
+dev_dependencies:
+  test: ^1.24.0
+  lints: ^3.0.0

@@ -1,0 +1,1844 @@
+[
+ {
+  "struct": "StructInterfaces",
+  "namespace": "urn:ietf:params:xml:ns:yang:ietf-interfaces",
+  "root": "interfaces",
+  "kind": "rpc",
+  "fields": [
+   "interface"
+  ]
+ },
+ {
+  "struct": "StructInterfacesState",
+  "namespace": "urn:ietf:params:xml:ns:yang:ietf-interfaces",
+  "root": "interfaces-state",
+  "kind": "rpc",
+  "fields": [
+   "interface"
+  ]
+ },
+ {
+  "struct": "StructNacm",
+  "namespace": "urn:ietf:params:xml:ns:yang:ietf-netconf-acm",
+  "root": "nacm",
+  "kind": "rpc",
+  "fields": [
+   "rule-list",
+   "read-default",
+   "denied-operations",
+   "enable-external-groups",
+   "denied-data-writes",
+   "write-default",
+   "denied-notifications",
+   "groups",
+   "exec-default",
+   "enable-nacm"
+  ]
+ },
+ {
+  "struct": "StructUsbPort",
+  "namespace": "urn:zyxel:cpe:application:zyxel-applications-usb-port",
+  "root": "usb-port",
+  "kind": "rpc",
+  "fields": [
+   "usb-ports"
+  ]
+ },
+ {
+  "struct": "StructTicTacToe",
+  "namespace": "urn:zyxel:cpe:application:zyxel-tic-tac-toe",
+  "root": "tic-tac-toe",
+  "kind": "rpc",
+  "fields": [
+   "player-name",
+   "game-status",
+   "grid",
+   "score-board",
+   "boss-name",
+   "list-of-string-as-example"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeApplicationsZyxelApplicationsBandwidth",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-bandwidth",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "auto-update",
+   "down-limit",
+   "up-limit"
+  ]
+ },
+ {
+  "struct": "StructCaptivePortal",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-captive-portal",
+  "root": "captive-portal",
+  "kind": "rpc",
+  "fields": [
+   "current-portal-config-index",
+   "portal-configurations"
+  ]
+ },
+ {
+  "struct": "StructCurrentPortalInfoForUser",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-captive-portal",
+  "root": "current-portal-info-for-user",
+  "kind": "rpc",
+  "fields": [
+   "title",
+   "portal-logo-url",
+   "portal-content",
+   "terms-and-conditions",
+   "fav-icon-url",
+   "require-guest-passcode",
+   "title-logo-url"
+  ]
+ },
+ {
+  "struct": "StructRemovePortalConfiguration",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-captive-portal",
+  "root": "remove-portal-configuration",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructRequestInternetAccess",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-captive-portal",
+  "root": "request-internet-access",
+  "kind": "rpc",
+  "fields": [
+   "output",
+   "input"
+  ]
+ },
+ {
+  "struct": "StructCyberSecurity",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-cyber-security",
+  "root": "cyber-security",
+  "kind": "rpc",
+  "fields": [
+   "path-to-working-directory",
+   "notify-setting",
+   "profile-policy",
+   "device-identification",
+   "anti-virus",
+   "content-filter",
+   "ips",
+   "hash-key",
+   "enable-debug-feature-flags",
+   "ip-reputation",
+   "path-to-temp-directory",
+   "application-control"
+  ]
+ },
+ {
+  "struct": "StructCyberSecurityActivationInfo",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-cyber-security",
+  "root": "cyber-security-activation-info",
+  "kind": "rpc",
+  "fields": [
+   "application-control",
+   "anti-virus",
+   "ips",
+   "web-category",
+   "ip-reputation",
+   "device-identification",
+   "web-safe-browsing"
+  ]
+ },
+ {
+  "struct": "StructCyberSecurityStatus",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-cyber-security",
+  "root": "cyber-security-status",
+  "kind": "rpc",
+  "fields": [
+   "content-filter",
+   "application-usage"
+  ]
+ },
+ {
+  "struct": "StructDecompressAndUpdateLocalIpReputationDb",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-cyber-security",
+  "root": "decompress-and-update-local-ip-reputation-db",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructReplaceOriginalParentalControlConfigToCyberSecurityConfig",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-cyber-security",
+  "root": "replace-original-parental-control-config-to-cyber-security-config",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructSetPolicyExtensionTime",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-cyber-security",
+  "root": "set-policy-extension-time",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructUpdateContentFilterRedirectUrlAfterBlocked",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-cyber-security",
+  "root": "update-content-filter-redirect-url-after-blocked",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructUpdateSignature",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-cyber-security",
+  "root": "update-signature",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructMyZyxelCloudDDNSRegisterFQDNConfig",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-ddns",
+  "root": "myZyxelCloud-DDNS-register-FQDN-config",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeApplicationsZyxelApplicationsDdns",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-ddns",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "user-name",
+   "FQDN",
+   "password",
+   "service-provider"
+  ]
+ },
+ {
+  "struct": "StructAddOneStaticIp",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-dhcp-server",
+  "root": "add-one-static-ip",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructAddStaticIp",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-dhcp-server",
+  "root": "add-static-ip",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeApplicationsZyxelApplicationsDhcpServer",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-dhcp-server",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "dhcp-server-pool"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeApplicationsZyxelApplicationsDhcpv6Server",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-dhcpv6-server",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "dhcpv6-server-pool"
+  ]
+ },
+ {
+  "struct": "StructRescan",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-dlna",
+  "root": "rescan",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeApplicationsZyxelApplicationsDlna",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-dlna",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "audio-class-profile-id",
+   "media-collection-profile-id",
+   "av-class-profile-id",
+   "device-capability",
+   "hnd-deviceclass",
+   "printer-class-profile-id",
+   "image-class-profile-id",
+   "usb-sharing-setting",
+   "hid-device-class"
+  ]
+ },
+ {
+  "struct": "StructGetMac",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-echo-server",
+  "root": "get-mac",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeApplicationsZyxelApplicationsFtpServer",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-ftp-server",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "ftp-account",
+   "port"
+  ]
+ },
+ {
+  "struct": "StructBlock",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-ipv4-firewall",
+  "root": "block",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructCancelImmediateAction",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-ipv4-firewall",
+  "root": "cancel-immediate-action",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructFirewallUrnZyxelCpeApplicationsZyxelApplicationsIpv4Firewall",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-ipv4-firewall",
+  "root": "firewall",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructFirewall2",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-ipv4-firewall",
+  "root": "firewall2",
+  "kind": "rpc",
+  "fields": [
+   "target",
+   "icmp-respond-to-ping-interface",
+   "enable-firewall-rule",
+   "filter-rule",
+   "enable-firewall"
+  ]
+ },
+ {
+  "struct": "StructUnblock",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-ipv4-firewall",
+  "root": "unblock",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructIpv6rdInterfaceSetting",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-ipv6-6rd",
+  "root": "ipv6rd-interface-setting",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructFirewall",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-ipv6-firewall",
+  "root": "firewall",
+  "kind": "rpc",
+  "fields": [
+   "target",
+   "enable-firewall-rule",
+   "enable-simple-security",
+   "filter-rule"
+  ]
+ },
+ {
+  "struct": "StructNat",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-nat",
+  "root": "nat",
+  "kind": "rpc",
+  "fields": [
+   "nat-interface-setting",
+   "nat-port-mapping"
+  ]
+ },
+ {
+  "struct": "StructAddRule",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-nat-general",
+  "root": "add-rule",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructGetSystemPort",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-nat-general",
+  "root": "get-system-port",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructGetWebPortBlackList",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-nat-general",
+  "root": "get-web-port-black-list",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructRemoveRule",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-nat-general",
+  "root": "remove-rule",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeApplicationsZyxelApplicationsNatGeneral",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-nat-general",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "port-forward-enable",
+   "change-to-server",
+   "system-using-port",
+   "change-to-server-ip",
+   "port-forward-rules"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeApplicationsZyxelApplicationsNatPortTrigger",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-nat-port-trigger",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "port-trigger-rules"
+  ]
+ },
+ {
+  "struct": "StructNotification",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-notification",
+  "root": "notification",
+  "kind": "rpc",
+  "fields": [
+   "notification-setting",
+   "apn-setting",
+   "led-setting",
+   "email-setting",
+   "gcm-setting",
+   "sms-setting"
+  ]
+ },
+ {
+  "struct": "StructNotificationWs",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-notification",
+  "root": "notification-ws",
+  "kind": "rpc",
+  "fields": [
+   "notify-speed-test",
+   "notify-new-client",
+   "notify-new-firmware"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeApplicationsZyxelApplicationsOneconnect",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-oneconnect",
+  "root": "top",
+  "kind": "config",
+  "fields": []
+ },
+ {
+  "struct": "StructChangeOpenvpnServerKey",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-openvpn",
+  "root": "change-openvpn-server-key",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructExportOpenvpnConfigFile",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-openvpn",
+  "root": "export-openvpn-config-file",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructOpenvpn",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-openvpn",
+  "root": "openvpn",
+  "kind": "rpc",
+  "fields": [
+   "enable-ddns",
+   "client-connect-list",
+   "protocol",
+   "auth-pam-enable",
+   "pool-size",
+   "ddns-hostname",
+   "allow-lan-to-wan",
+   "allow-lan-to-lan",
+   "server-bridge-dhcp-enable",
+   "vpn-device",
+   "server-netmask",
+   "openvpn-client-account",
+   "enable-dns",
+   "server-subnet",
+   "FQDN",
+   "pool-start-IP",
+   "port",
+   "openvpn-client-list"
+  ]
+ },
+ {
+  "struct": "StructAddDevice",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-parental-control",
+  "root": "add-device",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructBlockUrnZyxelCpeApplicationsZyxelApplicationsParentalControl",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-parental-control",
+  "root": "block",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructBonus",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-parental-control",
+  "root": "bonus",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructCancelProfileDeviceImmediateAction",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-parental-control",
+  "root": "cancel-profile-device-immediate-action",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructCancelProfileImmediateAction",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-parental-control",
+  "root": "cancel-profile-immediate-action",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructDeleteProfile",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-parental-control",
+  "root": "delete-profile",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructModifyProfileStuff",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-parental-control",
+  "root": "modify-profile-stuff",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructProfileDeviceBlock",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-parental-control",
+  "root": "profile-device-block",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructProfileDeviceUnblock",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-parental-control",
+  "root": "profile-device-unblock",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructRemoveDevice",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-parental-control",
+  "root": "remove-device",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeApplicationsZyxelApplicationsParentalControl",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-parental-control",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "max-pin-elements",
+   "profiles"
+  ]
+ },
+ {
+  "struct": "StructUnblockUrnZyxelCpeApplicationsZyxelApplicationsParentalControl",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-parental-control",
+  "root": "unblock",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeApplicationsZyxelApplicationsPassthrough",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-passthrough",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "nat-ftp-enable",
+   "nat-h323-enable",
+   "nat-rtsp-enable",
+   "nat-sip-enable",
+   "nat-irc-enable",
+   "nat-ipsec-enable",
+   "nat-snmp-enable",
+   "nat-pptp-enable",
+   "nat-l2tp-enable"
+  ]
+ },
+ {
+  "struct": "StructPptpServer",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-pptp-server",
+  "root": "pptp-server",
+  "kind": "rpc",
+  "fields": [
+   "pool-size",
+   "authentication-type",
+   "encryption-type",
+   "enable-pptp-server-service",
+   "dns-server",
+   "mtu",
+   "pptp-client-account",
+   "pool-start-ip"
+  ]
+ },
+ {
+  "struct": "StructIpv4Forwarding",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-routing",
+  "root": "ipv4-forwarding",
+  "kind": "rpc",
+  "fields": [
+   "table"
+  ]
+ },
+ {
+  "struct": "StructIpv6Forwarding",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-routing",
+  "root": "ipv6-forwarding",
+  "kind": "rpc",
+  "fields": [
+   "table"
+  ]
+ },
+ {
+  "struct": "StructRip",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-routing",
+  "root": "rip",
+  "kind": "rpc",
+  "fields": [
+   "supported-modes",
+   "settings"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeApplicationsZyxelApplicationsSamba",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-samba",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "samba-name",
+   "samba-work-group",
+   "description",
+   "samba-account",
+   "account-mode"
+  ]
+ },
+ {
+  "struct": "StructServerControl",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-server-control",
+  "root": "server-control",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeApplicationsZyxelApplicationsUpnp",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-upnp",
+  "root": "top",
+  "kind": "config",
+  "fields": []
+ },
+ {
+  "struct": "StructUsbStorage",
+  "namespace": "urn:zyxel:cpe:applications:zyxel-applications-usb-storage",
+  "root": "usb-storage",
+  "kind": "rpc",
+  "fields": [
+   "usb"
+  ]
+ },
+ {
+  "struct": "StructApplyWifiInterfaceSetting",
+  "namespace": "urn:zyxel:cpe:interface:zyxel-interface-apply",
+  "root": "apply-wifi-interface-setting",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructModifyLocalDak",
+  "namespace": "urn:zyxel:cpe:interface:zyxel-interface-homenetwork",
+  "root": "modify-local-dak",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructSaveDak",
+  "namespace": "urn:zyxel:cpe:interface:zyxel-interface-homenetwork",
+  "root": "save-dak",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructWriteNmkToDevices",
+  "namespace": "urn:zyxel:cpe:interface:zyxel-interface-homenetwork",
+  "root": "write-nmk-to-devices",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructGetChannelList",
+  "namespace": "urn:zyxel:cpe:interface:zyxel-interface-radio",
+  "root": "get-channel-list",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructClearSetting",
+  "namespace": "urn:zyxel:cpe:interface:zyxel-interface-ssid",
+  "root": "clear-setting",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructGeneratePinCode",
+  "namespace": "urn:zyxel:cpe:interface:zyxel-interface-ssid",
+  "root": "generate-pin-code",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructGetStaStatus",
+  "namespace": "urn:zyxel:cpe:interface:zyxel-interface-ssid",
+  "root": "get-sta-status",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructPressPushButton",
+  "namespace": "urn:zyxel:cpe:interface:zyxel-interface-ssid",
+  "root": "press-push-button",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructPressStartButton",
+  "namespace": "urn:zyxel:cpe:interface:zyxel-interface-ssid",
+  "root": "press-start-button",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructSiteSurvey",
+  "namespace": "urn:zyxel:cpe:interface:zyxel-interface-ssid",
+  "root": "site-survey",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructWpsButtonPinStatus",
+  "namespace": "urn:zyxel:cpe:interface:zyxel-interface-ssid",
+  "root": "wps-button-pin-status",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructAuthenticationUrnZyxelCpeSystemAuthentication",
+  "namespace": "urn:zyxel:cpe:system:authentication",
+  "root": "authentication",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructAuthenticationBySSO",
+  "namespace": "urn:zyxel:cpe:system:authentication",
+  "root": "authentication-by-SSO",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructApiVersion",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "api-version",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructBasicSystemInfo",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "basic-system-info",
+  "kind": "rpc",
+  "fields": [
+   "model-name",
+   "features"
+  ]
+ },
+ {
+  "struct": "StructCurrentBandWidth",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "current-band-width",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructSetCurrentDatetime",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "set-current-datetime",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructSystem",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "system",
+  "kind": "rpc",
+  "fields": [
+   "led",
+   "clock",
+   "ntp",
+   "general",
+   "set-gui-password",
+   "authentication",
+   "contact",
+   "radius",
+   "remote-management",
+   "dns-resolver",
+   "set-root-password",
+   "daylight-savings",
+   "users"
+  ]
+ },
+ {
+  "struct": "StructSystemConfigBackup",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "system-config-backup",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructSystemConfigRestore",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "system-config-restore",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructSystemConfigUpload",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "system-config-upload",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructSystemFactoryPassword",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "system-factory-password",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructSystemResetToDefault",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "system-reset-to-default",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructSystemRestart",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "system-restart",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructSystemShutdown",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "system-shutdown",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructSystemState",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "system-state",
+  "kind": "rpc",
+  "fields": [
+   "printer",
+   "clock",
+   "platform",
+   "usage"
+  ]
+ },
+ {
+  "struct": "StructSystemWakeOnLan",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "system-wake-on-lan",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructTriggerHardwareAuthentication",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system",
+  "root": "trigger-hardware-authentication",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructActionForBle",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-bluetooth-low-energy",
+  "root": "action-for-ble",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructBleState",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-bluetooth-low-energy",
+  "root": "ble-state",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructCapability",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-capability",
+  "root": "capability",
+  "kind": "rpc",
+  "fields": [
+   "capability-info",
+   "interfaces",
+   "feature",
+   "capability-info-v2"
+  ]
+ },
+ {
+  "struct": "StructCloudServiceRelatedInfo",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "cloud-service-related-info",
+  "kind": "rpc",
+  "fields": [
+   "cloud-id",
+   "network-id"
+  ]
+ },
+ {
+  "struct": "StructCreateZyxeltoShortenUrl",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "create-zyxelto-shorten-url",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructDeviceGetAccessToken",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "device-get-access-token",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructDeviceGetUserInformation",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "device-get-user-information",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructDeviceRefreshAccessToken",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "device-refresh-access-token",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructDeviceSendPushNotification",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "device-send-push-notification",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructGetClientIdForSSO",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "get-client-id-for-SSO",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructObjectStorageCreateDomain",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "object-storage-create-domain",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructObjectStorageCreateObject",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "object-storage-create-object",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructObjectStorageDeleteDomain",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "object-storage-delete-domain",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructObjectStorageDeleteObject",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "object-storage-delete-object",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructObjectStorageGetDomain",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "object-storage-get-domain",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructObjectStorageGetObject",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "object-storage-get-object",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructObjectStorageListDomains",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "object-storage-list-domains",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructObjectStorageListObject",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "object-storage-list-object",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructObjectStorageUpdateDomain",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "object-storage-update-domain",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructObjectStorageUpdateObject",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "object-storage-update-object",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructPairUnpair",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "pair-unpair",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructSingleSignOn",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-cloud",
+  "root": "single-sign-on",
+  "kind": "rpc",
+  "fields": [
+   "current-portal-site"
+  ]
+ },
+ {
+  "struct": "StructAccessEasy123",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-easy123",
+  "root": "access-easy123",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructAccessInternetStatus",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-easy123",
+  "root": "access-internet-status",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructCloneBackhaulToEnrolee",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-easy123",
+  "root": "clone-backhaul-to-enrolee",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructDetectWanProto",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-easy123",
+  "root": "detect-wan-proto",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructEverEasy123",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-easy123",
+  "root": "ever-easy123",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructGetWifiConfiguration",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-easy123",
+  "root": "get-wifi-configuration",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructIsDefaultPassword",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-easy123",
+  "root": "is-default-password",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructIsWanIpDuplicated",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-easy123",
+  "root": "is-wan-ip-duplicated",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructIsWanPortConnected",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-easy123",
+  "root": "is-wan-port-connected",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructIsWifiButtonOn",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-easy123",
+  "root": "is-wifi-button-on",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructSetWifi",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-easy123",
+  "root": "set-wifi",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructRefreshDeviceEntitlement",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-entitlement",
+  "root": "refresh-device-entitlement",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructRequestStorefrontAccessToken",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-entitlement",
+  "root": "request-storefront-access-token",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructOnLineCancel",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-firmware-upgrade",
+  "root": "on-line-cancel",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructOnLineCheck",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-firmware-upgrade",
+  "root": "on-line-check",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructOnLineCheckRms",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-firmware-upgrade",
+  "root": "on-line-check-rms",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructOnLineDownload",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-firmware-upgrade",
+  "root": "on-line-download",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructOnLineDownloadStatus",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-firmware-upgrade",
+  "root": "on-line-download-status",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructOnLineUpgrade",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-firmware-upgrade",
+  "root": "on-line-upgrade",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructUpgradeAfterUpload",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-firmware-upgrade",
+  "root": "upgrade-after-upload",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructUpgradeStatus",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-firmware-upgrade",
+  "root": "upgrade-status",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructUpload",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-firmware-upgrade",
+  "root": "upload",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructUploadFirmwareByChunk",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-firmware-upgrade",
+  "root": "upload-firmware-by-chunk",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructLan",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-lan-profile",
+  "root": "lan",
+  "kind": "rpc",
+  "fields": [
+   "network"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeSystemZyxelSystemLanguage",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-language",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "support-language",
+   "language",
+   "auto"
+  ]
+ },
+ {
+  "struct": "StructClearUrnZyxelCpeSystemZyxelSystemLog",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-log",
+  "root": "clear",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructGetLogUrnZyxelCpeSystemZyxelSystemLog",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-log",
+  "root": "get-log",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeSystemZyxelWifiSystemLog",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-log",
+  "root": "top",
+  "kind": "config",
+  "fields": []
+ },
+ {
+  "struct": "StructMacfilterProfile",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-macfilter",
+  "root": "macfilter-profile",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructDeviceInformation",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-network-device",
+  "root": "device-information",
+  "kind": "rpc",
+  "fields": [
+   "device-information"
+  ]
+ },
+ {
+  "struct": "StructDeviceStatus",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-network-device",
+  "root": "device-status",
+  "kind": "rpc",
+  "fields": [
+   "device-status"
+  ]
+ },
+ {
+  "struct": "StructGetDeviceStatistics",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-network-device",
+  "root": "get-device-statistics",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructNetworkDevices",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-network-device",
+  "root": "network-devices",
+  "kind": "rpc",
+  "fields": [
+   "device"
+  ]
+ },
+ {
+  "struct": "StructRemoveDeviceCustomizedData",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-network-device",
+  "root": "remove-device-customized-data",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructSetDeviceCategory",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-network-device",
+  "root": "set-device-category",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructSetDeviceName",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-network-device",
+  "root": "set-device-name",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructSetHostName",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-network-device",
+  "root": "set-host-name",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructSetHostType",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-network-device",
+  "root": "set-host-type",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructTop",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-opmode",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "opmode"
+  ]
+ },
+ {
+  "struct": "StructCleanAllHistory",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-speed-test",
+  "root": "clean-all-history",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructCleanHistory",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-speed-test",
+  "root": "clean-history",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructGetHistory",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-speed-test",
+  "root": "get-history",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructSpeedTest",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-speed-test",
+  "root": "speed-test",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructTestResult",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-speed-test",
+  "root": "test-result",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructValidateDnsServer",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wan-profile",
+  "root": "validate-dns-server",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructWan",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wan-profile",
+  "root": "wan",
+  "kind": "rpc",
+  "fields": [
+   "wan-settings"
+  ]
+ },
+ {
+  "struct": "StructWdsProfile",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wds",
+  "root": "wds-profile",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructAuthorizeDevice",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "authorize-device",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructAuthorizeDeviceAndConfig",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "authorize-device-and-config",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructDaisyChain",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "daisy-chain",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructFinishSetup",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "finish-setup",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructGetUninstallDevice",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "get-uninstall-device",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructNaming",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "naming",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructReStructUplink",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "re-struct-uplink",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructResetWifiSystem",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "reset-wifi-system",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructRestart",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "restart",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructRetriveDeviceInformation",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "retrive-device-information",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructSetupState",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "setup-state",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructSupportExtender",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "support-extender",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructSwitchLed",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "switch-led",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructSystemDevicesState",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "system-devices-state",
+  "kind": "rpc",
+  "fields": [
+   "firmware-version",
+   "system-firmware-version",
+   "daisy-chain",
+   "device"
+  ]
+ },
+ {
+  "struct": "StructUnauthorizeDevice",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system",
+  "root": "unauthorize-device",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructGetPrivateKeyPath",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system-certificate",
+  "root": "get-private-key-path",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructTransferCertificate",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wifi-system-certificate",
+  "root": "transfer-certificate",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructTopUrnZyxelCpeSystemZyxelSystemWirelessAirtimeFairness",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wireless-airtime-fairness",
+  "root": "top",
+  "kind": "config",
+  "fields": [
+   "wifi-5g-enabled",
+   "wifi-24g-enabled"
+  ]
+ },
+ {
+  "struct": "StructGetRemainingTime",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wireless-scheduling",
+  "root": "get-remaining-time",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructSetRule",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wireless-scheduling",
+  "root": "set-rule",
+  "kind": "rpc",
+  "fields": [
+   "input"
+  ]
+ },
+ {
+  "struct": "StructWifiSchedule",
+  "namespace": "urn:zyxel:cpe:system:zyxel-system-wireless-scheduling",
+  "root": "wifi-schedule",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructClear",
+  "namespace": "urn:zyxel:cpe:system:zyxel-wifi-system-log",
+  "root": "clear",
+  "kind": "rpc",
+  "fields": []
+ },
+ {
+  "struct": "StructDumpFile",
+  "namespace": "urn:zyxel:cpe:system:zyxel-wifi-system-log",
+  "root": "dump-file",
+  "kind": "rpc",
+  "fields": [
+   "output"
+  ]
+ },
+ {
+  "struct": "StructGetLog",
+  "namespace": "urn:zyxel:cpe:system:zyxel-wifi-system-log",
+  "root": "get-log",
+  "kind": "rpc",
+  "fields": [
+   "input",
+   "output"
+  ]
+ },
+ {
+  "struct": "StructZapiConfig",
+  "namespace": "urn:zyxel:zapi-config",
+  "root": "zapi-config",
+  "kind": "rpc",
+  "fields": [
+   "log-level"
+  ]
+ }
+]
