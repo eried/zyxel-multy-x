@@ -195,6 +195,40 @@ extension ZapiFeatures on ZapiService {
   Future<void> rebootMainRouter() async {
     await rpc('system-restart', 'urn:zyxel:cpe:system:zyxel-system');
   }
+
+  Future<PortForwardStatus> fetchPortForwards() async {
+    final r = await getConfig(
+        'top', 'urn:zyxel:cpe:applications:zyxel-applications-nat-general');
+    return PortForwardStatus.fromJson(r);
+  }
+
+  Future<void> addPortForward({
+    required String service,
+    required String protocol, // "tcp" | "udp" | "tcpandudp"
+    required int externalPort,
+    required int internalPort,
+    required String localIp,
+    int? externalPortEnd,
+  }) async {
+    final input = <String, dynamic>{
+      'service': service,
+      'protocol': protocol,
+      'external-port': externalPort,
+      'external-port-end': externalPortEnd ?? externalPort,
+      'internal-port': internalPort,
+      'local-ip': localIp,
+      'support-service': false,
+    };
+    await rpc('add-rule',
+        'urn:zyxel:cpe:applications:zyxel-applications-nat-general',
+        input: input);
+  }
+
+  Future<void> removePortForward(int serviceIndex) async {
+    await rpc('remove-rule',
+        'urn:zyxel:cpe:applications:zyxel-applications-nat-general',
+        input: {'index': serviceIndex});
+  }
 }
 
 class SystemState {
@@ -267,6 +301,52 @@ class MeshNode {
   final String model;
   factory MeshNode.fromJson(Map<String, dynamic> j) =>
       MeshNode(model: j['extender']?.toString() ?? '?');
+}
+
+class PortForwardStatus {
+  PortForwardStatus({required this.enabled, required this.rules});
+  final bool enabled;
+  final List<PortForwardRule> rules;
+
+  factory PortForwardStatus.fromJson(Map<String, dynamic> j) {
+    final list = (j['port-forward-rules'] as List?) ?? const [];
+    return PortForwardStatus(
+      enabled: j['port-forward-enable'] == true,
+      rules: [
+        for (final e in list)
+          if (e is Map) PortForwardRule.fromJson(e.cast<String, dynamic>())
+      ]..sort((a, b) => a.index.compareTo(b.index)),
+    );
+  }
+}
+
+class PortForwardRule {
+  PortForwardRule({
+    required this.index,
+    required this.service,
+    required this.protocol,
+    required this.externalPort,
+    required this.internalPort,
+    required this.localIp,
+    required this.enabled,
+  });
+  final int index;
+  final String service;
+  final String protocol;
+  final int externalPort;
+  final int internalPort;
+  final String localIp;
+  final bool enabled;
+
+  factory PortForwardRule.fromJson(Map<String, dynamic> j) => PortForwardRule(
+        index: (j['service-index'] as num?)?.toInt() ?? 0,
+        service: j['service']?.toString() ?? '',
+        protocol: j['protocol']?.toString() ?? '',
+        externalPort: (j['external-port'] as num?)?.toInt() ?? 0,
+        internalPort: (j['internal-port'] as num?)?.toInt() ?? 0,
+        localIp: j['local-ip']?.toString() ?? '',
+        enabled: j['enable'] == true,
+      );
 }
 
 class ConnectedDevice {

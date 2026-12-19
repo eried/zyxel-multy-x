@@ -480,6 +480,16 @@ class _SiteScreenState extends State<SiteScreen> {
             if (_wifi != null) _wifiCard(context, _wifi!),
             if (_extenders != null) _meshCard(context, _extenders!),
             if (_onlineDevices != null) _devicesCard(context),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.swap_horiz),
+                title: const Text('Port forwarding'),
+                subtitle: const Text('Manage WAN → LAN rules'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => PortForwardScreen(service: widget.service))),
+              ),
+            ),
             const SizedBox(height: 8),
             FilledButton.tonalIcon(
               onPressed: _loading ? null : _confirmReboot,
@@ -1006,6 +1016,324 @@ class _EditWifiScreenState extends State<EditWifiScreen> {
           Text(
               'The router does not return the current password, so this field is blank. Fill it in only to change the password.',
               style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+// ───── Port forwarding ──────────────────────────────────────────────────────
+
+class PortForwardScreen extends StatefulWidget {
+  const PortForwardScreen({super.key, required this.service});
+  final ZapiService service;
+  @override
+  State<PortForwardScreen> createState() => _PortForwardScreenState();
+}
+
+class _PortForwardScreenState extends State<PortForwardScreen> {
+  bool _loading = false;
+  String? _error;
+  PortForwardStatus? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final s = await widget.service.fetchPortForwards();
+      if (!mounted) return;
+      setState(() => _status = s);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _add() async {
+    final rule = await Navigator.of(context).push<_NewPortForward>(
+        MaterialPageRoute(builder: (_) => const EditPortForwardScreen()));
+    if (rule == null || !mounted) return;
+    setState(() => _loading = true);
+    try {
+      await widget.service.addPortForward(
+        service: rule.service,
+        protocol: rule.protocol,
+        externalPort: rule.externalPort,
+        internalPort: rule.internalPort,
+        localIp: rule.localIp,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Added "${rule.service}"')));
+      await _refresh();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Add failed: $e')));
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _remove(PortForwardRule r) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete "${r.service}"?'),
+        content: Text(
+            'Remove ${r.protocol.toUpperCase()} ${r.externalPort} → ${r.localIp}:${r.internalPort}.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+              style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _loading = true);
+    try {
+      await widget.service.removePortForward(r.index);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Removed "${r.service}"')));
+      await _refresh();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Delete failed: $e')));
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Port forwarding'),
+        actions: [
+          IconButton(
+              onPressed: _loading ? null : _refresh,
+              icon: _loading
+                  ? const SizedBox(
+                      width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.refresh)),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _loading ? null : _add,
+        icon: const Icon(Icons.add),
+        label: const Text('Add rule'),
+      ),
+      body: _body(),
+    );
+  }
+
+  Widget _body() {
+    if (_error != null) {
+      return Padding(padding: const EdgeInsets.all(24), child: SelectableText(_error!));
+    }
+    final s = _status;
+    if (s == null) return const Center(child: CircularProgressIndicator());
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 90),
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Row(children: [
+              Icon(s.enabled ? Icons.check_circle : Icons.cancel,
+                  color: s.enabled ? Colors.green : Colors.grey),
+              const SizedBox(width: 8),
+              Text(s.enabled
+                  ? 'Port forwarding enabled'
+                  : 'Port forwarding disabled'),
+            ]),
+          ),
+          if (s.rules.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: Text('No port forwarding rules.')),
+            ),
+          for (final r in s.rules)
+            ListTile(
+              leading: CircleAvatar(
+                backgroundColor: r.enabled
+                    ? Theme.of(context).colorScheme.primaryContainer
+                    : Colors.grey.shade300,
+                child: Text(
+                  r.protocol.toUpperCase().substring(0, 1),
+                  style: TextStyle(
+                      color: r.enabled
+                          ? Theme.of(context).colorScheme.onPrimaryContainer
+                          : Colors.grey,
+                      fontWeight: FontWeight.bold),
+                ),
+              ),
+              title: Text(r.service, style: TextStyle(color: r.enabled ? null : Colors.grey)),
+              subtitle: Text(
+                  '${r.protocol.toUpperCase()}  ${r.externalPort} → ${r.localIp}:${r.internalPort}'),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _remove(r),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NewPortForward {
+  _NewPortForward({
+    required this.service,
+    required this.protocol,
+    required this.externalPort,
+    required this.internalPort,
+    required this.localIp,
+  });
+  final String service;
+  final String protocol;
+  final int externalPort;
+  final int internalPort;
+  final String localIp;
+}
+
+class EditPortForwardScreen extends StatefulWidget {
+  const EditPortForwardScreen({super.key});
+  @override
+  State<EditPortForwardScreen> createState() => _EditPortForwardScreenState();
+}
+
+class _EditPortForwardScreenState extends State<EditPortForwardScreen> {
+  final _service = TextEditingController();
+  final _externalPort = TextEditingController();
+  final _internalPort = TextEditingController();
+  final _localIp = TextEditingController();
+  String _protocol = 'tcp';
+
+  @override
+  void dispose() {
+    _service.dispose();
+    _externalPort.dispose();
+    _internalPort.dispose();
+    _localIp.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final name = _service.text.trim();
+    if (name.isEmpty || name.length > 32) {
+      return _snack('Service name must be 1-32 chars');
+    }
+    final ext = int.tryParse(_externalPort.text.trim()) ?? 0;
+    final int_ = int.tryParse(_internalPort.text.trim()) ?? 0;
+    if (ext <= 0 || ext > 65535 || int_ <= 0 || int_ > 65535) {
+      return _snack('Ports must be 1-65535');
+    }
+    final ip = _localIp.text.trim();
+    if (!RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(ip)) {
+      return _snack('Local IP must be like 192.168.212.X');
+    }
+    Navigator.pop(context,
+        _NewPortForward(
+          service: name, protocol: _protocol,
+          externalPort: ext, internalPort: int_, localIp: ip,
+        ));
+  }
+
+  void _snack(String s) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Add port forward')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            controller: _service,
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              labelText: 'Service name',
+              hintText: 'e.g. SSH, HomeAssistant',
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                initialValue: _protocol,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  labelText: 'Protocol',
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'tcp', child: Text('TCP')),
+                  DropdownMenuItem(value: 'udp', child: Text('UDP')),
+                  DropdownMenuItem(value: 'tcpandudp', child: Text('TCP + UDP')),
+                ],
+                onChanged: (v) => setState(() => _protocol = v ?? 'tcp'),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _externalPort,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  labelText: 'WAN port',
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Icon(Icons.arrow_forward),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: _internalPort,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  labelText: 'LAN port',
+                ),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _localIp,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              labelText: 'Local IP',
+              hintText: '192.168.212.100',
+            ),
+          ),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: _save,
+            icon: const Icon(Icons.add),
+            label: const Text('Add rule'),
+          ),
         ],
       ),
     );
