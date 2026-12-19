@@ -1,5 +1,244 @@
 package cl.ried.multyx.multy_mobile
 
+import android.os.Handler
+import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.Socket
+import java.security.cert.X509Certificate
+import java.util.UUID
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+
+    // Zyxel's XMPP server only speaks TLS 1.2 with RSA-SHA1 (`AES256-SHA`),
+    // which modern Dart (BoringSSL) refuses to negotiate even on Android.
+    // We do the TLS + XMPP dance in Kotlin so we can set enabled ciphers
+    // explicitly and keep Dart dependency-free.
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
+            "cl.ried.multyx/xmpp").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "sendZapi" -> {
+                    val args = call.arguments as Map<*, *>
+                    val main = Handler(Looper.getMainLooper())
+                    Thread {
+                        try {
+                            val reply = sendZapi(
+                                xmppUser = args["user"] as String,
+                                xmppPassword = args["password"] as String,
+                                routerJid = args["routerJid"] as String,
+                                authToken = args["authToken"] as String,
+                                cloudId = args["cloudId"] as String,
+                                zapiJson = args["zapiJson"] as String,
+                            )
+                            main.post { result.success(reply) }
+                        } catch (e: Throwable) {
+                            main.post { result.error("xmpp_error", e.message, e.stackTraceToString()) }
+                        }
+                    }.start()
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+}
+
+// ─── XMPP over Zyxel cloud, native-TLS variant ──────────────────────────────
+// Returns the unwrapped data_model JSON string from the router's reply.
+
+private const val HOST = "xmpp.zyxel.com"
+private const val PORT = 443
+private const val LEGACY_CIPHER = "TLS_RSA_WITH_AES_256_CBC_SHA"
+
+private fun legacyTlsSocket(plain: Socket): SSLSocket {
+    val ctx = SSLContext.getInstance("TLSv1.2")
+    val trust = arrayOf<TrustManager>(object : X509TrustManager {
+        override fun checkClientTrusted(c: Array<X509Certificate>?, a: String?) {}
+        override fun checkServerTrusted(c: Array<X509Certificate>?, a: String?) {}
+        override fun getAcceptedIssuers() = arrayOf<X509Certificate>()
+    })
+    ctx.init(null, trust, null)
+    val f = ctx.socketFactory
+    val s = f.createSocket(plain, HOST, PORT, true) as SSLSocket
+    s.useClientMode = true
+    s.enabledProtocols = arrayOf("TLSv1.2")
+    // Explicitly enable the one cipher Zyxel supports.
+    val available = s.supportedCipherSuites.toSet()
+    val want = listOf(LEGACY_CIPHER, "SSL_RSA_WITH_AES_256_CBC_SHA")
+        .filter { available.contains(it) }
+    require(want.isNotEmpty()) {
+        "Device TLS stack does not list $LEGACY_CIPHER as supported. Supported: ${s.supportedCipherSuites.joinToString()}"
+    }
+    s.enabledCipherSuites = want.toTypedArray()
+    s.startHandshake()
+    return s
+}
+
+private fun drain(input: java.io.InputStream, want: ByteArray, timeoutMs: Int): ByteArray {
+    val buf = ByteArrayOutputStream()
+    val deadline = System.currentTimeMillis() + timeoutMs
+    val chunk = ByteArray(65536)
+    while (System.currentTimeMillis() < deadline) {
+        val n = try { input.read(chunk) } catch (e: java.net.SocketTimeoutException) { 0 }
+        if (n < 0) break
+        if (n > 0) {
+            buf.write(chunk, 0, n)
+            val bytes = buf.toByteArray()
+            if (containsSubarray(bytes, want)) return bytes
+        }
+    }
+    return buf.toByteArray()
+}
+
+private fun containsSubarray(hay: ByteArray, needle: ByteArray): Boolean {
+    outer@ for (i in 0..hay.size - needle.size) {
+        for (j in needle.indices) if (hay[i + j] != needle[j]) continue@outer
+        return true
+    }
+    return false
+}
+
+private fun streamOpen(): ByteArray = (
+    "<?xml version='1.0'?>" +
+    "<stream:stream to='$HOST' xmlns='jabber:client' " +
+    "xmlns:stream='http://etherx.jabber.org/streams' version='1.0'>"
+).toByteArray(Charsets.UTF_8)
+
+private fun xmlEscape(s: String) = s
+    .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    .replace("\"", "&quot;")
+
+private fun sendZapi(
+    xmppUser: String,
+    xmppPassword: String,
+    routerJid: String,
+    authToken: String,
+    cloudId: String,
+    zapiJson: String,
+): String {
+    // Resolve host explicitly to IPv4 to avoid IPv6 surprises.
+    val addr: InetAddress = InetAddress.getAllByName(HOST).firstOrNull { it is Inet4Address }
+        ?: InetAddress.getByName(HOST)
+    val plain = Socket()
+    plain.connect(java.net.InetSocketAddress(addr, PORT), 10_000)
+    plain.soTimeout = 15_000
+    try {
+        val out = plain.getOutputStream()
+        val inp = plain.getInputStream()
+
+        out.write(streamOpen()); out.flush()
+        drain(inp, "</stream:features>".toByteArray(), 6_000)
+        out.write("<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>".toByteArray()); out.flush()
+        val proceed = drain(inp, "<proceed".toByteArray(), 6_000)
+        require(proceed.toString(Charsets.UTF_8).contains("<proceed")) { "STARTTLS: no <proceed>" }
+
+        val tls = legacyTlsSocket(plain)
+        tls.soTimeout = 15_000
+        val tout = tls.outputStream
+        val tin = tls.inputStream
+
+        tout.write(streamOpen()); tout.flush()
+        drain(tin, "</stream:features>".toByteArray(), 6_000)
+
+        val auth = android.util.Base64.encodeToString(
+            byteArrayOf(0) + xmppUser.toByteArray() + byteArrayOf(0) + xmppPassword.toByteArray(),
+            android.util.Base64.NO_WRAP,
+        )
+        tout.write(
+            "<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='PLAIN'>$auth</auth>"
+                .toByteArray()
+        ); tout.flush()
+        val sasl = drain(tin, "<success".toByteArray(), 6_000)
+        require(sasl.toString(Charsets.UTF_8).contains("<success")) {
+            "SASL failed: " + sasl.toString(Charsets.UTF_8).take(300)
+        }
+
+        tout.write(streamOpen()); tout.flush()
+        drain(tin, "</stream:features>".toByteArray(), 6_000)
+
+        val resource = "multyctl-${UUID.randomUUID().toString().take(6)}"
+        tout.write(
+            ("<iq id='b1' type='set'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'>" +
+                "<resource>${xmlEscape(resource)}</resource></bind></iq>").toByteArray()
+        ); tout.flush()
+        drain(tin, "id='b1'".toByteArray(), 5_000)
+
+        tout.write(
+            "<iq id='s1' type='set'><session xmlns='urn:ietf:params:xml:ns:xmpp-session'/></iq>"
+                .toByteArray()
+        ); tout.flush()
+        drain(tin, "id='s1'".toByteArray(), 5_000)
+        tout.write("<presence/>".toByteArray()); tout.flush()
+        Thread.sleep(300)
+
+        val thread = "t-${UUID.randomUUID().toString().take(10)}"
+        val msg = (
+            "<message to='${xmlEscape(routerJid)}' type='normal' xml:lang='en'>" +
+                "<thread>${xmlEscape(thread)}</thread>" +
+                "<x xmlns='jabber:x:data' type='submit'>" +
+                "<title>app_send_data_model</title>" +
+                "<field type='hidden' var='authentication_token'><value>${xmlEscape(authToken)}</value></field>" +
+                "<field type='hidden' var='cloud_id'><value>${xmlEscape(cloudId)}</value></field>" +
+                "<field type='text-single' var='data_model'><value><![CDATA[$zapiJson]]></value></field>" +
+                "<field type='hidden' var='timeout'><value>120</value></field>" +
+                "<field type='hidden' var='api_version'><value>2</value></field>" +
+                "<field type='hidden' var='total'><value>1</value></field>" +
+                "<field type='hidden' var='number'><value>1</value></field>" +
+                "</x></message>"
+        ).toByteArray()
+        tout.write(msg); tout.flush()
+
+        val reply = drain(tin, "</message>".toByteArray(), 30_000).toString(Charsets.UTF_8)
+        val m = Regex("var=['\"]data_model['\"]\\s*>\\s*<value>(.*?)</value>",
+            RegexOption.DOT_MATCHES_ALL).find(reply)
+            ?: throw IllegalStateException(
+                "no data_model in reply: " + reply.take(600))
+        val raw = m.groupValues[1].trim()
+        try {
+            tout.write("</stream:stream>".toByteArray()); tout.flush()
+        } catch (_: Throwable) {}
+        return htmlUnescape(raw)
+    } finally {
+        try { plain.close() } catch (_: Throwable) {}
+    }
+}
+
+private fun htmlUnescape(s: String): String {
+    val sb = StringBuilder(s.length)
+    var i = 0
+    while (i < s.length) {
+        val c = s[i]
+        if (c == '&') {
+            val semi = s.indexOf(';', i)
+            if (semi > i) {
+                val ent = s.substring(i + 1, semi)
+                val rep = when {
+                    ent == "amp" -> "&"
+                    ent == "lt" -> "<"
+                    ent == "gt" -> ">"
+                    ent == "quot" -> "\""
+                    ent == "apos" -> "'"
+                    ent.startsWith("#x") -> {
+                        val cp = ent.substring(2).toIntOrNull(16); if (cp != null) String(Character.toChars(cp)) else null
+                    }
+                    ent.startsWith("#") -> {
+                        val cp = ent.substring(1).toIntOrNull(); if (cp != null) String(Character.toChars(cp)) else null
+                    }
+                    else -> null
+                }
+                if (rep != null) { sb.append(rep); i = semi + 1; continue }
+            }
+        }
+        sb.append(c); i++
+    }
+    return sb.toString()
+}

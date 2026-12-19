@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'lan_scan.dart';
+import 'native_xmpp_transport.dart';
 
 void main() => runApp(const MultyApp());
 
@@ -339,10 +340,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
       widget.session.account = account;
       await widget.session.save(file: await _sessionFile());
 
-      final transport = XmppZapiTransport(
-        host: 'xmpp.zyxel.com',
-        port: 443,
-        domain: 'xmpp.zyxel.com',
+      // Native Kotlin path: Dart's TLS stack refuses the legacy cipher that
+      // Zyxel's XMPP demands, so the transport is MainActivity.kt's method
+      // channel, not XmppZapiTransport (which is still used on desktop once
+      // we have the FFI/proxy workaround).
+      final transport = NativeXmppTransport(
         username: account.xmppJid.split('@').first,
         password: account.xmppPassword,
         routerJid: jid,
