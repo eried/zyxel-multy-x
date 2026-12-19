@@ -1,0 +1,301 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:multy_zapi/multy_zapi.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'native_xmpp_transport.dart';
+
+/// High-level wrapper: hides session refresh, XMPP transport lifecycle, and
+/// request-body framing for every zapi module we talk to. Features screens
+/// call `ZapiService.get(…)` or `ZapiService.rpc(…)` or `ZapiService.editConfig(…)`
+/// and never touch the transport directly.
+class ZapiService {
+  ZapiService({required this.session, required this.routerJid});
+
+  final CloudSession session;
+  final String routerJid;
+
+  Future<File> _sessionFile() async {
+    final dir = await getApplicationDocumentsDirectory();
+    return File('${dir.path}/multy_session.json');
+  }
+
+  Future<NativeXmppTransport> _openTransport() async {
+    // Zyxel rotates both xmpp password and authentication_token on every
+    // /api/v1/my/info call, and the router validates against the live
+    // tokens — refresh before every request.
+    final auth = ZyxelCloudAuth();
+    final account = await auth.fetchAccountInfo(
+      accessToken: session.tokens.accessToken,
+      uuid: session.uuid,
+    );
+    auth.close();
+    session.account = account;
+    await session.save(file: await _sessionFile());
+    return NativeXmppTransport(
+      username: account.xmppJid.split('@').first,
+      password: account.xmppPassword,
+      routerJid: routerJid,
+      authenticationToken: account.authenticationToken,
+      cloudId: account.cloudId,
+    );
+  }
+
+  /// get-config: returns the body under `rpc-reply.data[0][<root>]` or throws.
+  Future<Map<String, dynamic>> getConfig(String root, String namespace) async {
+    final body = {
+      'rpc': {
+        'xmlns': 'urn:ietf:params:xml:ns:netconf:base:1.0',
+        'message-id': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        'operation': 'get-config',
+        'params': {
+          'filter': [
+            {root: {}, 'xmlns': namespace, 'type': 'subtree', 'root': root}
+          ],
+          'source': 'running',
+        },
+      },
+    };
+    final reply = await _send(body);
+    return _unwrapGet(reply, root);
+  }
+
+  /// RPC call (operation: "rpc") with an empty body (`{<root>: {}}`).
+  /// Works for every verified read-side RPC — basic-system-info aside, which
+  /// the router stubbornly answers only via get-config.
+  Future<Map<String, dynamic>> rpc(String root, String namespace,
+      {Map<String, dynamic>? input}) async {
+    final body = {
+      'rpc': {
+        'xmlns': 'urn:ietf:params:xml:ns:netconf:base:1.0',
+        'message-id': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        'operation': 'rpc',
+        'params': {
+          root: input == null ? const <String, dynamic>{} : {'input': input},
+          'xmlns': namespace,
+          'root': root,
+        },
+      },
+    };
+    final reply = await _send(body);
+    return _unwrapGet(reply, root);
+  }
+
+  /// edit-config: write a module. `config` is whatever goes under `<root>: ...`.
+  Future<Map<String, dynamic>> editConfig(
+      String root, String namespace, Map<String, dynamic> config) async {
+    final body = {
+      'rpc': {
+        'xmlns': 'urn:ietf:params:xml:ns:netconf:base:1.0',
+        'message-id': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        'operation': 'edit-config',
+        'params': {
+          'target': 'running',
+          'error-option': 'stop-on-error',
+          'config': [
+            {root: config, 'xmlns': namespace, 'root': root}
+          ],
+        },
+      },
+    };
+    return _send(body);
+  }
+
+  Future<Map<String, dynamic>> _send(Map<String, dynamic> body) async {
+    final t = await _openTransport();
+    try {
+      return await t.send(body);
+    } finally {
+      await t.close();
+    }
+  }
+
+  Map<String, dynamic> _unwrapGet(Map<String, dynamic> reply, String root) {
+    final rr = reply['rpc-reply'];
+    if (rr is! Map) throw ZapiTransportError('no rpc-reply: $reply');
+    final err = rr['rpc-error'];
+    if (err is Map) {
+      final code = (err['error-message'] as Map?)?['text']?.toString() ?? '?';
+      throw ZapiTransportError('router error $code: $err');
+    }
+    final data = rr['data'];
+    if (data is! List || data.isEmpty) {
+      throw ZapiTransportError('empty data in reply: $reply');
+    }
+    final first = data.first;
+    if (first is Map && first[root] is Map) {
+      return Map<String, dynamic>.from(first[root] as Map);
+    }
+    throw ZapiTransportError('root $root missing in reply: $reply');
+  }
+}
+
+/// Convenience readers — all the queries we need for the overview screen.
+extension ZapiFeatures on ZapiService {
+  Future<SystemState> fetchSystemState() async {
+    final r = await getConfig('system-state', 'urn:zyxel:cpe:system:zyxel-system');
+    return SystemState.fromJson(r);
+  }
+
+  Future<WifiConfig> fetchWifiConfig() async {
+    final r = await rpc(
+        'get-wifi-configuration', 'urn:zyxel:cpe:system:zyxel-system-easy123');
+    final out = (r['output'] as Map?)?.cast<String, dynamic>() ?? const {};
+    return WifiConfig.fromJson(out);
+  }
+
+  Future<List<MeshNode>> fetchExtenders() async {
+    final r = await rpc(
+        'support-extender', 'urn:zyxel:cpe:system:zyxel-system-wifi-system');
+    final out = (r['output'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final list = (out['extender-list'] as List?) ?? const [];
+    return [
+      for (final e in list)
+        if (e is Map) MeshNode.fromJson(e.cast<String, dynamic>())
+    ];
+  }
+
+  Future<List<ConnectedDevice>> fetchNetworkDevices() async {
+    final r = await getConfig('network-devices',
+        'urn:zyxel:cpe:system:zyxel-system-network-device');
+    final list = (r['device'] as List?) ?? const [];
+    return [
+      for (final e in list)
+        if (e is Map) ConnectedDevice.fromJson(e.cast<String, dynamic>())
+    ];
+  }
+
+  /// RPC: reboot the main router. Returns when the router has acknowledged
+  /// the request; the box will take ~60-90 s to come back.
+  Future<void> rebootMainRouter() async {
+    await rpc('system-restart', 'urn:zyxel:cpe:system:zyxel-system');
+  }
+}
+
+class SystemState {
+  SystemState({
+    required this.model,
+    required this.firmware,
+    required this.serial,
+    required this.uptimeSeconds,
+    required this.datetime,
+    required this.cpuPercent,
+    required this.memPercent,
+  });
+  final String model;
+  final String firmware;
+  final String serial;
+  final int uptimeSeconds;
+  final String datetime;
+  final int cpuPercent;
+  final int memPercent;
+
+  factory SystemState.fromJson(Map<String, dynamic> j) {
+    final clock = (j['clock'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final plat = (j['platform'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final use = (j['usage'] as Map?)?.cast<String, dynamic>() ?? const {};
+    return SystemState(
+      model: plat['model-name']?.toString() ?? '?',
+      firmware: plat['software-version']?.toString() ?? '?',
+      serial: plat['serial-number']?.toString() ?? '?',
+      uptimeSeconds: (clock['uptime'] as num?)?.toInt() ?? 0,
+      datetime: clock['current-datetime']?.toString() ?? '',
+      cpuPercent: (use['cpu'] as num?)?.toInt() ?? 0,
+      memPercent: (use['memory'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  String get uptimeHuman {
+    final s = uptimeSeconds;
+    final d = s ~/ 86400;
+    final h = (s % 86400) ~/ 3600;
+    final m = (s % 3600) ~/ 60;
+    if (d > 0) return '${d}d ${h}h';
+    if (h > 0) return '${h}h ${m}m';
+    return '${m}m';
+  }
+}
+
+class WifiConfig {
+  WifiConfig({
+    required this.enabled,
+    required this.ssid24,
+    required this.ssid5,
+  });
+  final bool enabled;
+  final String ssid24;
+  final String ssid5;
+
+  factory WifiConfig.fromJson(Map<String, dynamic> j) => WifiConfig(
+        enabled: j['enabled'] == true,
+        ssid24: j['ssid']?.toString() ?? '',
+        ssid5: j['ssid-5g']?.toString() ?? '',
+      );
+}
+
+class MeshNode {
+  MeshNode({required this.model});
+  final String model;
+  factory MeshNode.fromJson(Map<String, dynamic> j) =>
+      MeshNode(model: j['extender']?.toString() ?? '?');
+}
+
+class ConnectedDevice {
+  ConnectedDevice({
+    required this.online,
+    required this.name,
+    required this.hostName,
+    required this.mac,
+    required this.ipv4,
+    required this.deviceType,
+    required this.connectionType,
+    required this.radioBand,
+    required this.rssi,
+    required this.guest,
+  });
+  final bool online;
+  final String name;
+  final String hostName;
+  final String mac;
+  final String ipv4;
+  final String deviceType;
+  final String connectionType;
+  final String radioBand;
+  final int? rssi;
+  final bool guest;
+
+  bool get ethernet => connectionType == 'ethernet';
+  bool get is5G => radioBand.toLowerCase().contains('5g');
+  String get displayName {
+    final n = name.trim();
+    if (n.isNotEmpty && n != '*') return n;
+    final h = hostName.trim();
+    if (h.isNotEmpty) return h;
+    return mac;
+  }
+
+  String get radio {
+    if (ethernet) return 'Ethernet';
+    final r = radioBand;
+    if (r.isEmpty && rssi == null) return '';
+    return rssi == null ? r : '$r · $rssi%';
+  }
+
+  factory ConnectedDevice.fromJson(Map<String, dynamic> j) {
+    final wifi =
+        (j['wifi-status'] as Map?)?.cast<String, dynamic>() ?? const {};
+    return ConnectedDevice(
+      online: j['alive-status'] == true,
+      name: (j['device-name'] as String?) ?? '',
+      hostName: (j['host-name'] as String?) ?? '',
+      mac: (j['id'] as String?) ?? '',
+      ipv4: (j['ipv4-address'] as String?) ?? '',
+      deviceType: (j['device-type'] as String?) ?? '',
+      connectionType: (j['connection-type'] as String?) ?? '',
+      radioBand: (wifi['radio'] as String?) ?? '',
+      rssi: (wifi['rssi'] as num?)?.toInt(),
+      guest: j['guest'] == true,
+    );
+  }
+}

@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'lan_scan.dart';
-import 'native_xmpp_transport.dart';
+import 'zapi_service.dart';
 
 void main() => runApp(const MultyApp());
 
@@ -47,7 +47,6 @@ Future<void> _saveRouterJid(String jid) async {
   await f.writeAsString(jid.trim());
 }
 
-/// Decides whether to show login or the main screen.
 class _Bootstrap extends StatefulWidget {
   const _Bootstrap();
 
@@ -94,7 +93,7 @@ class _BootstrapState extends State<_Bootstrap> {
     if (_session == null) {
       return LoginScreen(onLoggedIn: _onLoggedIn);
     }
-    return DevicesScreen(session: _session!, onLogout: _onLogout);
+    return HomeShell(session: _session!, onLogout: _onLogout);
   }
 }
 
@@ -102,9 +101,7 @@ class _BootstrapState extends State<_Bootstrap> {
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.onLoggedIn});
-
   final ValueChanged<CloudSession> onLoggedIn;
-
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -161,11 +158,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final account = await auth.fetchAccountInfo(
           accessToken: tokens.accessToken, uuid: uuid);
       final session = CloudSession(
-        tokens: tokens,
-        uuid: uuid,
-        account: account,
-        savedAt: DateTime.now(),
-      );
+        tokens: tokens, uuid: uuid, account: account, savedAt: DateTime.now());
       await session.save(file: await _sessionFile());
       if (!mounted) return;
       widget.onLoggedIn(session);
@@ -203,9 +196,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     padding: const EdgeInsets.all(12),
                     child: Text(_error!,
                         style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onErrorContainer)),
+                            color: Theme.of(context).colorScheme.onErrorContainer)),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -214,8 +205,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 onPressed: _busy ? null : _startLogin,
                 icon: _busy
                     ? const SizedBox(
-                        width: 20,
-                        height: 20,
+                        width: 20, height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.login),
                 label: const Text('Sign in with MyZyxel'),
@@ -238,27 +228,18 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-// ───── Devices ──────────────────────────────────────────────────────────────
+// ───── Home shell (bottom nav) ──────────────────────────────────────────────
 
-class DevicesScreen extends StatefulWidget {
-  const DevicesScreen({
-    super.key,
-    required this.session,
-    required this.onLogout,
-  });
-
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key, required this.session, required this.onLogout});
   final CloudSession session;
   final VoidCallback onLogout;
-
   @override
-  State<DevicesScreen> createState() => _DevicesScreenState();
+  State<HomeShell> createState() => _HomeShellState();
 }
 
-class _DevicesScreenState extends State<DevicesScreen> {
-  bool _loading = false;
-  String? _error;
-  List<_Device>? _devices;
-  DateTime? _fetchedAt;
+class _HomeShellState extends State<HomeShell> {
+  int _tab = 0;
   String? _routerJid;
   final _routerCtrl = TextEditingController();
 
@@ -270,12 +251,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
 
   Future<void> _initRouter() async {
     final saved = await _loadRouterJid();
-    if (saved != null) {
+    if (saved != null && mounted) {
       setState(() {
         _routerJid = saved;
         _routerCtrl.text = saved;
       });
-      _refresh();
     }
   }
 
@@ -304,8 +284,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
             ],
           ),
           actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, _routerCtrl.text.trim()),
               child: const Text('Save'),
@@ -316,72 +295,111 @@ class _DevicesScreenState extends State<DevicesScreen> {
     );
     if (jid != null && jid.isNotEmpty) {
       await _saveRouterJid(jid);
-      setState(() => _routerJid = jid);
-      _refresh();
+      if (mounted) setState(() => _routerJid = jid);
     }
   }
 
-  Future<void> _refresh() async {
+  @override
+  Widget build(BuildContext context) {
     final jid = _routerJid;
-    if (jid == null || jid.isEmpty) return;
+    if (jid == null) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Multy X'),
+          actions: [
+            IconButton(
+                onPressed: widget.onLogout, icon: const Icon(Icons.logout)),
+          ],
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Add your router before anything works.',
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                FilledButton(
+                    onPressed: _promptRouterJid,
+                    child: const Text('Add router')),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final service = ZapiService(session: widget.session, routerJid: jid);
+    final screens = <Widget>[
+      SiteScreen(service: service, onEditRouter: _promptRouterJid, onLogout: widget.onLogout),
+      DevicesScreen(service: service),
+      WifiScreen(service: service),
+    ];
+    return Scaffold(
+      body: screens[_tab],
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Site'),
+          NavigationDestination(icon: Icon(Icons.devices_other_outlined), selectedIcon: Icon(Icons.devices_other), label: 'Devices'),
+          NavigationDestination(icon: Icon(Icons.wifi_outlined), selectedIcon: Icon(Icons.wifi), label: 'WiFi'),
+        ],
+      ),
+    );
+  }
+}
+
+// ───── Site / Overview ──────────────────────────────────────────────────────
+
+class SiteScreen extends StatefulWidget {
+  const SiteScreen({super.key, required this.service, required this.onEditRouter, required this.onLogout});
+  final ZapiService service;
+  final VoidCallback onEditRouter;
+  final VoidCallback onLogout;
+  @override
+  State<SiteScreen> createState() => _SiteScreenState();
+}
+
+class _SiteScreenState extends State<SiteScreen> {
+  bool _loading = false;
+  String? _error;
+  SystemState? _state;
+  WifiConfig? _wifi;
+  List<MeshNode>? _extenders;
+  int? _onlineDevices;
+  int? _totalDevices;
+  DateTime? _fetchedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    if (_loading) return;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      // Refresh my/info — Zyxel rotates both tokens on every call and the
-      // router validates against the latest.
-      final auth = ZyxelCloudAuth();
-      final account = await auth.fetchAccountInfo(
-        accessToken: widget.session.tokens.accessToken,
-        uuid: widget.session.uuid,
-      );
-      auth.close();
-      widget.session.account = account;
-      await widget.session.save(file: await _sessionFile());
-
-      // Native Kotlin path: Dart's TLS stack refuses the legacy cipher that
-      // Zyxel's XMPP demands, so the transport is MainActivity.kt's method
-      // channel, not XmppZapiTransport (which is still used on desktop once
-      // we have the FFI/proxy workaround).
-      final transport = NativeXmppTransport(
-        username: account.xmppJid.split('@').first,
-        password: account.xmppPassword,
-        routerJid: jid,
-        authenticationToken: account.authenticationToken,
-        cloudId: account.cloudId,
-      );
-      try {
-        final body = {
-          'rpc': {
-            'xmlns': 'urn:ietf:params:xml:ns:netconf:base:1.0',
-            'message-id':
-                DateTime.now().millisecondsSinceEpoch ~/ 1000,
-            'operation': 'get-config',
-            'params': {
-              'filter': [
-                {
-                  'network-devices': {},
-                  'xmlns':
-                      'urn:zyxel:cpe:system:zyxel-system-network-device',
-                  'type': 'subtree',
-                  'root': 'network-devices',
-                }
-              ],
-              'source': 'running',
-            },
-          },
-        };
-        final reply = await transport.send(body);
-        final devices = _parseDevices(reply);
-        if (!mounted) return;
-        setState(() {
-          _devices = devices;
-          _fetchedAt = DateTime.now();
-        });
-      } finally {
-        await transport.close();
-      }
+      // Sequential — Kotlin bridge opens/closes its own socket per call; cheap
+      // enough for a one-shot refresh, and keeps the Zyxel rate-limiter happy.
+      final sys = await widget.service.fetchSystemState();
+      final wifi = await widget.service.fetchWifiConfig();
+      final ext = await widget.service.fetchExtenders();
+      final devs = await widget.service.fetchNetworkDevices();
+      if (!mounted) return;
+      setState(() {
+        _state = sys;
+        _wifi = wifi;
+        _extenders = ext;
+        _onlineDevices = devs.where((d) => d.online).length;
+        _totalDevices = devs.length;
+        _fetchedAt = DateTime.now();
+      });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -389,28 +407,263 @@ class _DevicesScreenState extends State<DevicesScreen> {
     }
   }
 
-  List<_Device> _parseDevices(Map<String, dynamic> reply) {
+  Future<void> _confirmReboot() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reboot router?'),
+        content: const Text(
+            'The router will go offline for about 60-90 seconds. '
+            'Everyone on the network will be disconnected.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Reboot'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _loading = true);
     try {
-      final rr = reply['rpc-reply'] as Map<String, dynamic>;
-      final data = rr['data'] as List?;
-      if (data == null || data.isEmpty) return const [];
-      final nd =
-          (data.first as Map<String, dynamic>)['network-devices']
-              as Map<String, dynamic>?;
-      final list = (nd?['device'] as List?) ?? const [];
-      final out = <_Device>[];
-      for (final raw in list) {
-        if (raw is Map) {
-          out.add(_Device.fromJson(Map<String, dynamic>.from(raw)));
-        }
+      await widget.service.rebootMainRouter();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Reboot requested. The router will be back in ~90 s.')));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Reboot failed: $e')));
       }
-      out.sort((a, b) {
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Site'),
+        actions: [
+          IconButton(
+              onPressed: _loading ? null : _refresh,
+              icon: _loading
+                  ? const SizedBox(
+                      width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.refresh)),
+          IconButton(
+              onPressed: widget.onEditRouter, icon: const Icon(Icons.router)),
+          IconButton(
+              onPressed: widget.onLogout, icon: const Icon(Icons.logout)),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (_error != null)
+              Card(
+                color: Theme.of(context).colorScheme.errorContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: SelectableText(_error!,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.onErrorContainer)),
+                ),
+              ),
+            if (_state != null) _routerCard(context, _state!),
+            if (_wifi != null) _wifiCard(context, _wifi!),
+            if (_extenders != null) _meshCard(context, _extenders!),
+            if (_onlineDevices != null) _devicesCard(context),
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              onPressed: _loading ? null : _confirmReboot,
+              icon: const Icon(Icons.restart_alt),
+              label: const Text('Reboot main router'),
+            ),
+            const SizedBox(height: 8),
+            if (_fetchedAt != null)
+              Text('Last refreshed ${_fetchedAt!.toLocal().toIso8601String().substring(11, 19)}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                  textAlign: TextAlign.center),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _routerCard(BuildContext ctx, SystemState s) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.router, size: 28),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(s.model,
+                          style: Theme.of(ctx).textTheme.titleLarge),
+                      Text('SN ${s.serial} · ${s.firmware}',
+                          style: Theme.of(ctx).textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(children: [
+              _statChip(ctx, 'Uptime', s.uptimeHuman),
+              _statChip(ctx, 'CPU', '${s.cpuPercent}%'),
+              _statChip(ctx, 'Memory', '${s.memPercent}%'),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _wifiCard(BuildContext ctx, WifiConfig w) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Icon(w.enabled ? Icons.wifi : Icons.wifi_off),
+              const SizedBox(width: 12),
+              Text('WiFi', style: Theme.of(ctx).textTheme.titleLarge),
+            ]),
+            const SizedBox(height: 8),
+            _kv('2.4 GHz SSID', w.ssid24),
+            _kv('5 GHz SSID', w.ssid5),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _meshCard(BuildContext ctx, List<MeshNode> ext) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              const Icon(Icons.hub),
+              const SizedBox(width: 12),
+              Text('Mesh (${ext.length})', style: Theme.of(ctx).textTheme.titleLarge),
+            ]),
+            const SizedBox(height: 8),
+            for (final e in ext)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(children: [
+                  const Icon(Icons.circle, size: 10, color: Colors.green),
+                  const SizedBox(width: 8),
+                  Text(e.model),
+                ]),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _devicesCard(BuildContext ctx) {
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.devices_other),
+        title: const Text('Connected devices'),
+        subtitle: Text('$_onlineDevices online · $_totalDevices total'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => (context.findAncestorStateOfType<_HomeShellState>()!)
+            .setState(() {
+          (context.findAncestorStateOfType<_HomeShellState>()!)._tab = 1;
+        }),
+      ),
+    );
+  }
+
+  Widget _statChip(BuildContext ctx, String label, String value) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(value,
+              style: Theme.of(ctx)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w600)),
+          Text(label,
+              style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+
+  Widget _kv(String k, String v) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(children: [
+          SizedBox(width: 110, child: Text(k, style: const TextStyle(color: Colors.grey))),
+          Expanded(child: SelectableText(v.isEmpty ? '—' : v)),
+        ]),
+      );
+}
+
+// ───── Devices ──────────────────────────────────────────────────────────────
+
+class DevicesScreen extends StatefulWidget {
+  const DevicesScreen({super.key, required this.service});
+  final ZapiService service;
+  @override
+  State<DevicesScreen> createState() => _DevicesScreenState();
+}
+
+class _DevicesScreenState extends State<DevicesScreen> {
+  bool _loading = false;
+  String? _error;
+  List<ConnectedDevice>? _devices;
+  DateTime? _fetchedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final devs = await widget.service.fetchNetworkDevices();
+      devs.sort((a, b) {
         if (a.online != b.online) return a.online ? -1 : 1;
         return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
       });
-      return out;
+      if (!mounted) return;
+      setState(() {
+        _devices = devs;
+        _fetchedAt = DateTime.now();
+      });
     } catch (e) {
-      throw Exception('Could not parse reply: $e\n$reply');
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -421,75 +674,26 @@ class _DevicesScreenState extends State<DevicesScreen> {
         title: const Text('Connected Devices'),
         actions: [
           IconButton(
-            tooltip: 'Router JID',
-            onPressed: _promptRouterJid,
-            icon: const Icon(Icons.router),
-          ),
-          IconButton(
-            tooltip: 'Sign out',
-            onPressed: widget.onLogout,
-            icon: const Icon(Icons.logout),
-          ),
+              onPressed: _loading ? null : _refresh,
+              icon: _loading
+                  ? const SizedBox(
+                      width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.refresh)),
         ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _loading ? null : _refresh,
-        child: _loading
-            ? const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(Icons.refresh),
       ),
       body: _body(),
     );
   }
 
   Widget _body() {
-    if (_routerJid == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Add your router before anything works.',
-                  textAlign: TextAlign.center),
-              const SizedBox(height: 16),
-              FilledButton(
-                  onPressed: _promptRouterJid,
-                  child: const Text('Add router')),
-            ],
-          ),
-        ),
-      );
-    }
     if (_error != null && _devices == null) {
       return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Icon(Icons.error_outline,
-                  size: 48, color: Theme.of(context).colorScheme.error),
-              const SizedBox(height: 16),
-              SelectableText(_error!, textAlign: TextAlign.center),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                  onPressed: _refresh,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Retry')),
-            ],
-          ),
-        ),
-      );
+          child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: SelectableText(_error!, textAlign: TextAlign.center)));
     }
     final devices = _devices;
-    if (devices == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    if (devices == null) return const Center(child: CircularProgressIndicator());
     final online = devices.where((d) => d.online).length;
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -500,16 +704,14 @@ class _DevicesScreenState extends State<DevicesScreen> {
           if (i == 0) {
             return Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Row(
-                children: [
-                  Text('$online online · ${devices.length} total',
-                      style: Theme.of(context).textTheme.labelLarge),
-                  const Spacer(),
-                  if (_fetchedAt != null)
-                    Text(_shortTime(_fetchedAt!),
-                        style: Theme.of(context).textTheme.bodySmall),
-                ],
-              ),
+              child: Row(children: [
+                Text('$online online · ${devices.length} total',
+                    style: Theme.of(context).textTheme.labelLarge),
+                const Spacer(),
+                if (_fetchedAt != null)
+                  Text(_fetchedAt!.toLocal().toIso8601String().substring(11, 19),
+                      style: Theme.of(context).textTheme.bodySmall),
+              ]),
             );
           }
           final d = devices[i - 1];
@@ -535,12 +737,113 @@ class _DevicesScreenState extends State<DevicesScreen> {
                     label: const Text('guest'),
                     padding: EdgeInsets.zero,
                     visualDensity: VisualDensity.compact,
-                    backgroundColor:
-                        Theme.of(context).colorScheme.secondaryContainer,
+                    backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
                   )
                 : null,
           );
         },
+      ),
+    );
+  }
+}
+
+// ───── WiFi screen (view only for now) ──────────────────────────────────────
+
+class WifiScreen extends StatefulWidget {
+  const WifiScreen({super.key, required this.service});
+  final ZapiService service;
+  @override
+  State<WifiScreen> createState() => _WifiScreenState();
+}
+
+class _WifiScreenState extends State<WifiScreen> {
+  bool _loading = false;
+  String? _error;
+  WifiConfig? _wifi;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final w = await widget.service.fetchWifiConfig();
+      if (!mounted) return;
+      setState(() => _wifi = w);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('WiFi'),
+        actions: [
+          IconButton(
+              onPressed: _loading ? null : _refresh,
+              icon: _loading
+                  ? const SizedBox(
+                      width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.refresh)),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (_error != null)
+            Card(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: SelectableText(_error!,
+                    style: TextStyle(
+                        color: Theme.of(context).colorScheme.onErrorContainer)),
+              ),
+            ),
+          if (_wifi != null) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Icon(_wifi!.enabled ? Icons.wifi : Icons.wifi_off),
+                      const SizedBox(width: 12),
+                      Text(_wifi!.enabled ? 'WiFi enabled' : 'WiFi disabled',
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ]),
+                    const SizedBox(height: 12),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('2.4 GHz SSID'),
+                      subtitle: SelectableText(_wifi!.ssid24),
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('5 GHz SSID'),
+                      subtitle: SelectableText(_wifi!.ssid5),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+                'Editing WiFi (change SSID or password) will land in the next version. Reading works end-to-end.',
+                style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ],
       ),
     );
   }
@@ -580,10 +883,8 @@ class _LanScanScreenState extends State<LanScanScreen> {
       final parts = ip.split('.');
       final subnet = '${parts[0]}.${parts[1]}.${parts[2]}.0/24';
       setState(() => _subnet = subnet);
-      final hosts = await _scanner.scanSubnet(
-        ip,
-        onProgress: (p) => mounted ? setState(() => _progress = p) : null,
-      );
+      final hosts = await _scanner.scanSubnet(ip,
+          onProgress: (p) => mounted ? setState(() => _progress = p) : null);
       if (!mounted) return;
       setState(() => _hosts = hosts);
     } catch (e) {
@@ -599,9 +900,7 @@ class _LanScanScreenState extends State<LanScanScreen> {
       appBar: AppBar(
         title: const Text('LAN Scan'),
         actions: [
-          IconButton(
-              onPressed: _running ? null : _run,
-              icon: const Icon(Icons.refresh)),
+          IconButton(onPressed: _running ? null : _run, icon: const Icon(Icons.refresh)),
         ],
       ),
       body: _body(),
@@ -610,10 +909,7 @@ class _LanScanScreenState extends State<LanScanScreen> {
 
   Widget _body() {
     if (_error != null) {
-      return Padding(
-        padding: const EdgeInsets.all(24),
-        child: SelectableText(_error!),
-      );
+      return Padding(padding: const EdgeInsets.all(24), child: SelectableText(_error!));
     }
     final hosts = _hosts;
     final p = _progress;
@@ -626,11 +922,9 @@ class _LanScanScreenState extends State<LanScanScreen> {
             children: [
               Text(_subnet == null ? '…' : 'Subnet: $_subnet',
                   style: Theme.of(context).textTheme.labelLarge),
+              if (p != null) LinearProgressIndicator(value: p.done / p.total),
               if (p != null)
-                LinearProgressIndicator(value: p.done / p.total),
-              if (p != null)
-                Text(
-                    '${p.done}/${p.total} probed · ${p.alive} alive',
+                Text('${p.done}/${p.total} probed · ${p.alive} alive',
                     style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
@@ -646,79 +940,13 @@ class _LanScanScreenState extends State<LanScanScreen> {
                     return ListTile(
                       leading: const Icon(Icons.devices),
                       title: Text(h.displayName),
-                      subtitle: h.hostname != null && h.hostname != h.ipv4
-                          ? Text(h.ipv4)
-                          : null,
+                      subtitle:
+                          h.hostname != null && h.hostname != h.ipv4 ? Text(h.ipv4) : null,
                     );
                   },
                 ),
         ),
       ],
-    );
-  }
-}
-
-String _shortTime(DateTime t) {
-  String two(int x) => x.toString().padLeft(2, '0');
-  return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
-}
-
-class _Device {
-  _Device({
-    required this.online,
-    required this.name,
-    required this.hostName,
-    required this.mac,
-    required this.ipv4,
-    required this.deviceType,
-    required this.connectionType,
-    required this.radioBand,
-    required this.rssi,
-    required this.guest,
-  });
-
-  final bool online;
-  final String name;
-  final String hostName;
-  final String mac;
-  final String ipv4;
-  final String deviceType;
-  final String connectionType;
-  final String radioBand;
-  final int? rssi;
-  final bool guest;
-
-  bool get ethernet => connectionType == 'ethernet';
-  bool get is5G => radioBand.toLowerCase().contains('5g');
-  String get displayName {
-    final n = name.trim();
-    if (n.isNotEmpty && n != '*') return n;
-    final h = hostName.trim();
-    if (h.isNotEmpty) return h;
-    return mac;
-  }
-
-  String get radio {
-    if (ethernet) return 'Ethernet';
-    final r = radioBand;
-    if (r.isEmpty && rssi == null) return '';
-    return rssi == null ? r : '$r · ${rssi}%';
-  }
-
-  factory _Device.fromJson(Map<String, dynamic> j) {
-    final wifi =
-        (j['wifi-status'] as Map?)?.cast<String, dynamic>() ?? const {};
-    return _Device(
-      online: j['alive-status'] == true,
-      name: (j['device-name'] as String?) ?? '',
-      hostName: (j['host-name'] as String?) ?? '',
-      mac: (j['id'] as String?) ?? '',
-      ipv4: (j['ipv4-address'] as String?) ?? '',
-      deviceType: (j['device-type'] as String?) ?? '',
-      connectionType: (j['connection-type'] as String?) ?? '',
-      radioBand: (wifi['radio'] as String?) ?? '',
-      rssi: (wifi['rssi'] as num?)?.toInt(),
-      guest: j['guest'] == true,
     );
   }
 }
