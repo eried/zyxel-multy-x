@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'lan_scan.dart';
+import 'mesh_screen.dart';
 import 'zapi_service.dart';
 
 void main() => runApp(const MultyApp());
@@ -333,6 +334,7 @@ class _HomeShellState extends State<HomeShell> {
     final service = ZapiService(session: widget.session, routerJid: jid);
     final screens = <Widget>[
       SiteScreen(service: service, onEditRouter: _promptRouterJid, onLogout: widget.onLogout),
+      MeshScreen(service: service),
       DevicesScreen(service: service),
       WifiScreen(service: service),
     ];
@@ -343,6 +345,7 @@ class _HomeShellState extends State<HomeShell> {
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Site'),
+          NavigationDestination(icon: Icon(Icons.hub_outlined), selectedIcon: Icon(Icons.hub), label: 'Mesh'),
           NavigationDestination(icon: Icon(Icons.devices_other_outlined), selectedIcon: Icon(Icons.devices_other), label: 'Devices'),
           NavigationDestination(icon: Icon(Icons.wifi_outlined), selectedIcon: Icon(Icons.wifi), label: 'WiFi'),
         ],
