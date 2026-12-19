@@ -207,6 +207,30 @@ extension ZapiFeatures on ZapiService {
     await rpc('system-restart', 'urn:zyxel:cpe:system:zyxel-system');
   }
 
+  /// Non-destructive feature probes — each returns the raw JSON config if
+  /// the module exists, or null if the router refuses it (ACL / absent).
+  Future<Map<String, dynamic>?> probeFirewall() => _probeConfig(
+      'firewall', 'urn:zyxel:cpe:applications:zyxel-applications-firewall');
+  Future<Map<String, dynamic>?> probeQos() => _probeConfig(
+      'qos-config', 'urn:zyxel:cpe:applications:zyxel-applications-qos');
+  Future<Map<String, dynamic>?> probeParentalControl() => _probeConfig(
+      'parental-control',
+      'urn:zyxel:cpe:applications:zyxel-applications-parental-control');
+  Future<Map<String, dynamic>?> probeDdns() => _probeConfig(
+      'ddns', 'urn:zyxel:cpe:applications:zyxel-applications-ddns');
+  Future<Map<String, dynamic>?> probeWanStatus() => _probeConfig(
+      'wan', 'urn:zyxel:cpe:system:zyxel-system-wan-profile');
+  Future<Map<String, dynamic>?> probeUpnp() => _probeConfig(
+      'upnp', 'urn:zyxel:cpe:applications:zyxel-applications-upnp');
+
+  Future<Map<String, dynamic>?> _probeConfig(String root, String ns) async {
+    try {
+      return await getConfig(root, ns);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// DHCP reservations live under
   /// `lan.network[0].opmode.case_Router.static-dhcp.static-dhcp-table[]` —
   /// the subtree only shows up when there is at least one reservation.

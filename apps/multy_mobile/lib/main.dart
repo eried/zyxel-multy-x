@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'lan_scan.dart';
+import 'manage_screen.dart';
 import 'mesh_screen.dart';
 import 'zapi_service.dart';
 
@@ -501,6 +502,17 @@ class _SiteScreenState extends State<SiteScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => PortForwardScreen(service: widget.service))),
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.tune),
+                title: const Text('All settings'),
+                subtitle: const Text(
+                    'Firewall, QoS, parental control, WAN, DDNS, UPnP…'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => ManageScreen(service: widget.service))),
               ),
             ),
             const SizedBox(height: 8),
