@@ -138,11 +138,35 @@ extension ZapiFeatures on ZapiService {
     return SystemState.fromJson(r);
   }
 
-  Future<WifiConfig> fetchWifiConfig() async {
+  Future<WifiConfig> fetchWifiConfig({String network = 'Main'}) async {
     final r = await rpc(
-        'get-wifi-configuration', 'urn:zyxel:cpe:system:zyxel-system-easy123');
+        'get-wifi-configuration', 'urn:zyxel:cpe:system:zyxel-system-easy123',
+        input: {'network': network});
     final out = (r['output'] as Map?)?.cast<String, dynamic>() ?? const {};
-    return WifiConfig.fromJson(out);
+    return WifiConfig.fromJson(out, network: network);
+  }
+
+  /// set-wifi: write SSIDs / passphrase / enabled flag for one network
+  /// (Main or Guest). Fields that are null are left untouched on the router.
+  Future<void> setWifi({
+    required String network,
+    String? ssid,
+    String? ssid5g,
+    String? passphrase,
+    bool? enabled,
+  }) async {
+    final input = <String, dynamic>{'network': network};
+    if (ssid != null) input['ssid'] = ssid;
+    if (ssid5g != null) input['ssid-5g'] = ssid5g;
+    if (enabled != null) input['enabled'] = enabled;
+    if (passphrase != null) {
+      input['psk'] = {
+        'current-case': 'case_key-passphrase',
+        'case_key-passphrase': {'key-passphrase': passphrase},
+      };
+    }
+    await rpc('set-wifi', 'urn:zyxel:cpe:system:zyxel-system-easy123',
+        input: input);
   }
 
   Future<List<MeshNode>> fetchExtenders() async {
@@ -219,15 +243,19 @@ class SystemState {
 
 class WifiConfig {
   WifiConfig({
+    required this.network,
     required this.enabled,
     required this.ssid24,
     required this.ssid5,
   });
+  final String network;
   final bool enabled;
   final String ssid24;
   final String ssid5;
 
-  factory WifiConfig.fromJson(Map<String, dynamic> j) => WifiConfig(
+  factory WifiConfig.fromJson(Map<String, dynamic> j, {String network = 'Main'}) =>
+      WifiConfig(
+        network: network,
         enabled: j['enabled'] == true,
         ssid24: j['ssid']?.toString() ?? '',
         ssid5: j['ssid-5g']?.toString() ?? '',

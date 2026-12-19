@@ -747,7 +747,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
   }
 }
 
-// ───── WiFi screen (view only for now) ──────────────────────────────────────
+// ───── WiFi screen (Main + Guest, with edit) ────────────────────────────────
 
 class WifiScreen extends StatefulWidget {
   const WifiScreen({super.key, required this.service});
@@ -759,7 +759,8 @@ class WifiScreen extends StatefulWidget {
 class _WifiScreenState extends State<WifiScreen> {
   bool _loading = false;
   String? _error;
-  WifiConfig? _wifi;
+  WifiConfig? _main;
+  WifiConfig? _guest;
 
   @override
   void initState() {
@@ -773,14 +774,24 @@ class _WifiScreenState extends State<WifiScreen> {
       _error = null;
     });
     try {
-      final w = await widget.service.fetchWifiConfig();
+      final m = await widget.service.fetchWifiConfig(network: 'Main');
+      final g = await widget.service.fetchWifiConfig(network: 'Guest');
       if (!mounted) return;
-      setState(() => _wifi = w);
+      setState(() {
+        _main = m;
+        _guest = g;
+      });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _edit(WifiConfig cfg) async {
+    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => EditWifiScreen(service: widget.service, config: cfg)));
+    if (changed == true) _refresh();
   }
 
   @override
@@ -810,39 +821,191 @@ class _WifiScreenState extends State<WifiScreen> {
                         color: Theme.of(context).colorScheme.onErrorContainer)),
               ),
             ),
-          if (_wifi != null) ...[
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Icon(_wifi!.enabled ? Icons.wifi : Icons.wifi_off),
-                      const SizedBox(width: 12),
-                      Text(_wifi!.enabled ? 'WiFi enabled' : 'WiFi disabled',
-                          style: Theme.of(context).textTheme.titleMedium),
-                    ]),
-                    const SizedBox(height: 12),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('2.4 GHz SSID'),
-                      subtitle: SelectableText(_wifi!.ssid24),
-                    ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('5 GHz SSID'),
-                      subtitle: SelectableText(_wifi!.ssid5),
-                    ),
-                  ],
-                ),
+          if (_main != null) _wifiCard(context, _main!, 'Main WiFi'),
+          if (_guest != null) _wifiCard(context, _guest!, 'Guest WiFi'),
+        ],
+      ),
+    );
+  }
+
+  Widget _wifiCard(BuildContext ctx, WifiConfig w, String title) {
+    return Card(
+      child: InkWell(
+        onTap: () => _edit(w),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Icon(w.enabled ? Icons.wifi : Icons.wifi_off,
+                    color: w.enabled
+                        ? Theme.of(ctx).colorScheme.primary
+                        : Colors.grey),
+                const SizedBox(width: 12),
+                Text(title, style: Theme.of(ctx).textTheme.titleLarge),
+                const Spacer(),
+                const Icon(Icons.edit, size: 18),
+              ]),
+              const SizedBox(height: 8),
+              _kv('Status', w.enabled ? 'Enabled' : 'Disabled'),
+              _kv('2.4 GHz SSID', w.ssid24),
+              _kv('5 GHz SSID', w.ssid5),
+              _kv('Password', '•••••••• (hidden by router)'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _kv(String k, String v) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(children: [
+          SizedBox(width: 110, child: Text(k, style: const TextStyle(color: Colors.grey))),
+          Expanded(child: Text(v.isEmpty ? '—' : v)),
+        ]),
+      );
+}
+
+// ───── WiFi edit screen ─────────────────────────────────────────────────────
+
+class EditWifiScreen extends StatefulWidget {
+  const EditWifiScreen({super.key, required this.service, required this.config});
+  final ZapiService service;
+  final WifiConfig config;
+  @override
+  State<EditWifiScreen> createState() => _EditWifiScreenState();
+}
+
+class _EditWifiScreenState extends State<EditWifiScreen> {
+  late final TextEditingController _ssid = TextEditingController(text: widget.config.ssid24);
+  late final TextEditingController _ssid5 = TextEditingController(text: widget.config.ssid5);
+  final TextEditingController _psk = TextEditingController();
+  late bool _enabled = widget.config.enabled;
+  bool _showPsk = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _ssid.dispose();
+    _ssid5.dispose();
+    _psk.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final ssid = _ssid.text.trim();
+    final ssid5 = _ssid5.text.trim();
+    final psk = _psk.text;
+    if (ssid.isEmpty || ssid.length > 32) {
+      _snack('2.4 GHz SSID must be 1-32 chars');
+      return;
+    }
+    if (ssid5.isEmpty || ssid5.length > 32) {
+      _snack('5 GHz SSID must be 1-32 chars');
+      return;
+    }
+    if (psk.isNotEmpty && (psk.length < 8 || psk.length > 63)) {
+      _snack('Password must be 8-63 chars (or empty to keep current)');
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Apply ${widget.config.network} WiFi changes?'),
+        content: const Text(
+            'Every device on this network will briefly disconnect. '
+            'The new settings go live in a few seconds.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Apply')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      await widget.service.setWifi(
+        network: widget.config.network,
+        ssid: ssid == widget.config.ssid24 ? null : ssid,
+        ssid5g: ssid5 == widget.config.ssid5 ? null : ssid5,
+        enabled: _enabled == widget.config.enabled ? null : _enabled,
+        passphrase: psk.isEmpty ? null : psk,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Saved. Devices will reconnect in a few seconds.')));
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) _snack('Save failed: $e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _snack(String s) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('Edit ${widget.config.network} WiFi')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          SwitchListTile(
+            title: const Text('WiFi enabled'),
+            value: _enabled,
+            onChanged: (v) => setState(() => _enabled = v),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _ssid,
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              labelText: '2.4 GHz SSID',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _ssid5,
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              labelText: '5 GHz SSID',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _psk,
+            obscureText: !_showPsk,
+            decoration: InputDecoration(
+              border: const OutlineInputBorder(),
+              labelText: 'New password (leave empty to keep current)',
+              suffixIcon: IconButton(
+                icon: Icon(_showPsk ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setState(() => _showPsk = !_showPsk),
               ),
             ),
-            const SizedBox(height: 16),
-            Text(
-                'Editing WiFi (change SSID or password) will land in the next version. Reading works end-to-end.',
-                style: Theme.of(context).textTheme.bodySmall),
-          ],
+          ),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: _saving ? null : _save,
+            icon: _saving
+                ? const SizedBox(
+                    width: 20, height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.save),
+            label: const Text('Save'),
+          ),
+          const SizedBox(height: 8),
+          Text(
+              'The router does not return the current password, so this field is blank. Fill it in only to change the password.',
+              style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );
