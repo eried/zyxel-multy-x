@@ -196,6 +196,60 @@ extension ZapiFeatures on ZapiService {
     await rpc('system-restart', 'urn:zyxel:cpe:system:zyxel-system');
   }
 
+  /// DHCP reservations live under
+  /// `lan.network[0].opmode.case_Router.static-dhcp.static-dhcp-table[]` —
+  /// the subtree only shows up when there is at least one reservation.
+  Future<List<DhcpReservation>> fetchDhcpReservations() async {
+    final r = await getConfig('lan', 'urn:zyxel:cpe:system:zyxel-system-lan-profile');
+    final networks = (r['network'] as List?) ?? const [];
+    if (networks.isEmpty) return const [];
+    final first = networks.first;
+    if (first is! Map) return const [];
+    final opmode = (first['opmode'] as Map?) ?? const {};
+    final router = (opmode['case_Router'] as Map?) ?? const {};
+    final staticDhcp = (router['static-dhcp'] as Map?) ?? const {};
+    final table = (staticDhcp['static-dhcp-table'] as List?) ?? const [];
+    return [
+      for (final e in table)
+        if (e is Map) DhcpReservation.fromJson(e.cast<String, dynamic>())
+    ];
+  }
+
+  /// Add (or update) one reservation. Setting `enabled: false` is Zyxel's
+  /// convention for remove.
+  Future<void> setDhcpReservation({
+    required String mac,
+    required String ipv4,
+    bool enabled = true,
+  }) async {
+    final input = {
+      'input': {
+        'mac-addr': mac.toLowerCase(),
+        'ipv4-addr': ipv4,
+        'is-static-ip': enabled,
+      }
+    };
+    final body = {
+      'rpc': {
+        'xmlns': 'urn:ietf:params:xml:ns:netconf:base:1.0',
+        'message-id': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        'operation': 'rpc',
+        'params': {
+          'add-one-static-ip': input,
+          'xmlns': 'urn:zyxel:cpe:applications:zyxel-applications-dhcp-server',
+          'root': 'add-one-static-ip',
+        },
+      },
+    };
+    final reply = await _send(body);
+    final rr = reply['rpc-reply'];
+    if (rr is Map && rr['rpc-error'] is Map) {
+      final code =
+          ((rr['rpc-error'] as Map)['error-message'] as Map?)?['text'] ?? '?';
+      throw ZapiTransportError('router error $code');
+    }
+  }
+
   Future<PortForwardStatus> fetchPortForwards() async {
     final r = await getConfig(
         'top', 'urn:zyxel:cpe:applications:zyxel-applications-nat-general');
@@ -301,6 +355,16 @@ class MeshNode {
   final String model;
   factory MeshNode.fromJson(Map<String, dynamic> j) =>
       MeshNode(model: j['extender']?.toString() ?? '?');
+}
+
+class DhcpReservation {
+  DhcpReservation({required this.mac, required this.ip});
+  final String mac;
+  final String ip;
+  factory DhcpReservation.fromJson(Map<String, dynamic> j) => DhcpReservation(
+        mac: j['mac']?.toString() ?? j['mac-addr']?.toString() ?? '',
+        ip: j['ip']?.toString() ?? j['ipv4-addr']?.toString() ?? '',
+      );
 }
 
 class PortForwardStatus {

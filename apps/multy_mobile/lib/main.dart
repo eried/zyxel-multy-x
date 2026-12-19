@@ -482,6 +482,16 @@ class _SiteScreenState extends State<SiteScreen> {
             if (_onlineDevices != null) _devicesCard(context),
             Card(
               child: ListTile(
+                leading: const Icon(Icons.pin),
+                title: const Text('DHCP reservations'),
+                subtitle: const Text('Keep devices on the same IP'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => DhcpScreen(service: widget.service))),
+              ),
+            ),
+            Card(
+              child: ListTile(
                 leading: const Icon(Icons.swap_horiz),
                 title: const Text('Port forwarding'),
                 subtitle: const Text('Manage WAN → LAN rules'),
@@ -1016,6 +1026,227 @@ class _EditWifiScreenState extends State<EditWifiScreen> {
           Text(
               'The router does not return the current password, so this field is blank. Fill it in only to change the password.',
               style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+// ───── DHCP reservations ────────────────────────────────────────────────────
+
+class DhcpScreen extends StatefulWidget {
+  const DhcpScreen({super.key, required this.service});
+  final ZapiService service;
+  @override
+  State<DhcpScreen> createState() => _DhcpScreenState();
+}
+
+class _DhcpScreenState extends State<DhcpScreen> {
+  bool _loading = false;
+  String? _error;
+  List<DhcpReservation>? _reservations;
+  List<ConnectedDevice>? _devices;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final r = await widget.service.fetchDhcpReservations();
+      final d = await widget.service.fetchNetworkDevices();
+      d.sort((a, b) => a.ipv4.compareTo(b.ipv4));
+      if (!mounted) return;
+      setState(() {
+        _reservations = r;
+        _devices = d;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _pickDeviceAndReserve() async {
+    final devices = _devices ?? const <ConnectedDevice>[];
+    if (devices.isEmpty) return;
+    final reservedMacs = {
+      for (final r in _reservations ?? const <DhcpReservation>[])
+        r.mac.toLowerCase()
+    };
+    final chosen = await showModalBottomSheet<ConnectedDevice>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) {
+        final avail = devices
+            .where((d) =>
+                !reservedMacs.contains(d.mac.toLowerCase()) &&
+                d.ipv4.isNotEmpty)
+            .toList();
+        return SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.7,
+          child: ListView.builder(
+            itemCount: avail.length + 1,
+            itemBuilder: (c, i) {
+              if (i == 0) {
+                return const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Text('Pick a device to reserve its current IP:',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                );
+              }
+              final d = avail[i - 1];
+              return ListTile(
+                leading: Icon(d.ethernet
+                    ? Icons.cable
+                    : (d.is5G ? Icons.wifi : Icons.wifi_2_bar)),
+                title: Text(d.displayName),
+                subtitle: Text('${d.ipv4} · ${d.mac}'),
+                onTap: () => Navigator.pop(ctx, d),
+              );
+            },
+          ),
+        );
+      },
+    );
+    if (chosen == null || !mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Reserve ${chosen.ipv4}?'),
+        content: Text(
+            '${chosen.displayName} will always get ${chosen.ipv4} from the router.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Reserve')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _loading = true);
+    try {
+      await widget.service
+          .setDhcpReservation(mac: chosen.mac, ipv4: chosen.ipv4, enabled: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${chosen.displayName}: ${chosen.ipv4} reserved')));
+      await _refresh();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Reserve failed: $e')));
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _remove(DhcpReservation r) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Remove reservation ${r.ip}?'),
+        content: Text('${r.mac} will go back to getting a random IP from the DHCP pool.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+              style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _loading = true);
+    try {
+      await widget.service
+          .setDhcpReservation(mac: r.mac, ipv4: r.ip, enabled: false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Reservation removed')));
+      await _refresh();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Remove failed: $e')));
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  String _nameFor(String mac) {
+    final devs = _devices;
+    if (devs == null) return '';
+    for (final d in devs) {
+      if (d.mac.toLowerCase() == mac.toLowerCase()) return d.displayName;
+    }
+    return '';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('DHCP reservations'),
+        actions: [
+          IconButton(
+              onPressed: _loading ? null : _refresh,
+              icon: _loading
+                  ? const SizedBox(
+                      width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.refresh)),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _loading ? null : _pickDeviceAndReserve,
+        icon: const Icon(Icons.add),
+        label: const Text('Reserve a device'),
+      ),
+      body: _body(),
+    );
+  }
+
+  Widget _body() {
+    if (_error != null) {
+      return Padding(padding: const EdgeInsets.all(24), child: SelectableText(_error!));
+    }
+    final list = _reservations;
+    if (list == null) return const Center(child: CircularProgressIndicator());
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 90),
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          if (list.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(
+                  child: Text(
+                      'No reservations yet.\nUse “Reserve a device” to pin one.',
+                      textAlign: TextAlign.center)),
+            ),
+          for (final r in list)
+            ListTile(
+              leading: const CircleAvatar(child: Icon(Icons.pin)),
+              title: Text(r.ip, style: const TextStyle(fontWeight: FontWeight.w500)),
+              subtitle: Text(
+                  '${r.mac}${_nameFor(r.mac).isEmpty ? '' : ' · ${_nameFor(r.mac)}'}'),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _remove(r),
+              ),
+            ),
         ],
       ),
     );
