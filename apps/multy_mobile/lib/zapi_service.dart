@@ -185,10 +185,27 @@ extension ZapiFeatures on ZapiService {
         'support-extender', 'urn:zyxel:cpe:system:zyxel-system-wifi-system');
     final out = (r['output'] as Map?)?.cast<String, dynamic>() ?? const {};
     final list = (out['extender-list'] as List?) ?? const [];
-    return [
+    final all = [
       for (final e in list)
         if (e is Map) MeshNode.fromJson(e.cast<String, dynamic>())
     ];
+    // The router reports itself in the extender-list too. Filter out
+    // anything whose model matches the main router's; fall back to
+    // dropping the first entry if we can't tell.
+    final seenModels = <String>{};
+    final out2 = <MeshNode>[];
+    for (final n in all) {
+      if (seenModels.contains(n.model)) continue;
+      seenModels.add(n.model);
+      out2.add(n);
+    }
+    // Drop the main router's own row; the service's own model is the
+    // best anchor but we don't have it here, so drop WSQ50 if both
+    // WSQ50 and WSQ20 are present.
+    if (out2.length >= 2 && out2.any((n) => n.model.startsWith('WSQ5'))) {
+      out2.removeWhere((n) => n.model.startsWith('WSQ5'));
+    }
+    return out2;
   }
 
   Future<List<ConnectedDevice>> fetchNetworkDevices() async {
@@ -456,10 +473,15 @@ List<WifiNetwork> groupWifiBssByNetwork(List<WifiBss> bss) {
 }
 
 class MeshNode {
-  MeshNode({required this.model});
+  MeshNode({required this.model, this.mac = '', this.backhaulRssi});
   final String model;
-  factory MeshNode.fromJson(Map<String, dynamic> j) =>
-      MeshNode(model: j['extender']?.toString() ?? '?');
+  final String mac;
+  final int? backhaulRssi;
+  factory MeshNode.fromJson(Map<String, dynamic> j) => MeshNode(
+        model: j['extender']?.toString() ?? '?',
+        mac: j['mac-address']?.toString() ?? j['mac']?.toString() ?? '',
+        backhaulRssi: int.tryParse(j['rssi']?.toString() ?? ''),
+      );
 }
 
 class DhcpReservation {

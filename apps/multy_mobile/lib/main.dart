@@ -416,9 +416,7 @@ class _SiteScreenState extends State<SiteScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Reboot router?'),
-        content: const Text(
-            'The router will go offline for about 60-90 seconds. '
-            'Everyone on the network will be disconnected.'),
+        content: const Text('Offline for ~90 s. All devices disconnect.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(
@@ -455,10 +453,7 @@ class _SiteScreenState extends State<SiteScreen> {
         actions: [
           IconButton(
               onPressed: _loading ? null : _refresh,
-              icon: _loading
-                  ? const SizedBox(
-                      width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.refresh)),
+              icon: const Icon(Icons.refresh)),
           IconButton(
               onPressed: widget.onEditRouter, icon: const Icon(Icons.router)),
           IconButton(
@@ -488,7 +483,7 @@ class _SiteScreenState extends State<SiteScreen> {
               child: ListTile(
                 leading: const Icon(Icons.pin),
                 title: const Text('DHCP reservations'),
-                subtitle: const Text('Keep devices on the same IP'),
+                subtitle: const Text('Static IP per device'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => DhcpScreen(service: widget.service))),
@@ -498,7 +493,7 @@ class _SiteScreenState extends State<SiteScreen> {
               child: ListTile(
                 leading: const Icon(Icons.swap_horiz),
                 title: const Text('Port forwarding'),
-                subtitle: const Text('Manage WAN → LAN rules'),
+                subtitle: const Text('WAN to LAN rules'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => PortForwardScreen(service: widget.service))),
@@ -508,8 +503,7 @@ class _SiteScreenState extends State<SiteScreen> {
               child: ListTile(
                 leading: const Icon(Icons.tune),
                 title: const Text('All settings'),
-                subtitle: const Text(
-                    'Firewall, QoS, parental control, WAN, DDNS, UPnP…'),
+                subtitle: const Text('Firewall, QoS, WAN, DDNS, UPnP'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => ManageScreen(service: widget.service))),
@@ -681,7 +675,7 @@ class _SiteScreenState extends State<SiteScreen> {
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(children: [
           SizedBox(width: 110, child: Text(k, style: const TextStyle(color: Colors.grey))),
-          Expanded(child: SelectableText(v.isEmpty ? '—' : v)),
+          Expanded(child: SelectableText(v.isEmpty ? '-' : v)),
         ]),
       );
 }
@@ -738,10 +732,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
         actions: [
           IconButton(
               onPressed: _loading ? null : _refresh,
-              icon: _loading
-                  ? const SizedBox(
-                      width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.refresh)),
+              icon: const Icon(Icons.refresh)),
         ],
       ),
       body: _body(),
@@ -794,7 +785,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                     color: d.online ? null : Colors.grey,
                     fontWeight: FontWeight.w500)),
             subtitle: Text(
-                '${d.ipv4.isEmpty ? '—' : d.ipv4} · ${d.mac}${d.radio.isEmpty ? '' : ' · ${d.radio}'}'),
+                '${d.ipv4.isEmpty ? '-' : d.ipv4} · ${d.mac}${d.radio.isEmpty ? '' : ' · ${d.radio}'}'),
             trailing: d.guest
                 ? Chip(
                     label: const Text('guest'),
@@ -861,10 +852,7 @@ class _WifiScreenState extends State<WifiScreen> {
         actions: [
           IconButton(
               onPressed: _loading ? null : _refresh,
-              icon: _loading
-                  ? const SizedBox(
-                      width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.refresh)),
+              icon: const Icon(Icons.refresh)),
         ],
       ),
       body: ListView(
@@ -933,7 +921,7 @@ class _WifiScreenState extends State<WifiScreen> {
               _kv('Security', n.security),
               _kv('Status', n.enabled ? 'Enabled' : 'Disabled'),
               _kv('Password',
-                  n.passphrase.isEmpty ? '— (none)' : '•' * n.passphrase.length),
+                  n.passphrase.isEmpty ? '(none)' : '•' * n.passphrase.length),
             ],
           ),
         ),
@@ -945,7 +933,7 @@ class _WifiScreenState extends State<WifiScreen> {
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(children: [
           SizedBox(width: 90, child: Text(k, style: const TextStyle(color: Colors.grey))),
-          Expanded(child: Text(v.isEmpty ? '—' : v)),
+          Expanded(child: Text(v.isEmpty ? '-' : v)),
         ]),
       );
 }
@@ -997,8 +985,7 @@ class _EditWifiScreenState extends State<EditWifiScreen> {
       builder: (ctx) => AlertDialog(
         title: Text('Apply $_easyNetwork WiFi changes?'),
         content: Text(
-            'Every device on ${widget.network.ssid} will briefly disconnect. '
-            'Changes go live in a few seconds, on ${widget.network.bands.join(" + ")}.'),
+            'Devices on ${widget.network.ssid} will reconnect shortly.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -1271,10 +1258,7 @@ class _DhcpScreenState extends State<DhcpScreen> {
         actions: [
           IconButton(
               onPressed: _loading ? null : _refresh,
-              icon: _loading
-                  ? const SizedBox(
-                      width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.refresh)),
+              icon: const Icon(Icons.refresh)),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -1427,10 +1411,7 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
         actions: [
           IconButton(
               onPressed: _loading ? null : _refresh,
-              icon: _loading
-                  ? const SizedBox(
-                      width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.refresh)),
+              icon: const Icon(Icons.refresh)),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(

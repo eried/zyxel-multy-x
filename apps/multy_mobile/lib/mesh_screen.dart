@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import 'mac_vendor.dart';
 import 'zapi_service.dart';
 
 // Mesh topology screen. Radial layout: router at center, extenders on
@@ -70,12 +71,7 @@ class _MeshScreenState extends State<MeshScreen> {
         actions: [
           IconButton(
             onPressed: _loading ? null : _refresh,
-            icon: _loading
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
@@ -142,18 +138,21 @@ class _MeshScreenState extends State<MeshScreen> {
             ]),
             const SizedBox(height: 8),
             if (n.kind == _Kind.router) ...[
-              _kv('Model', _system?.model ?? '—'),
-              _kv('Firmware', _system?.firmware ?? '—'),
-              _kv('Serial', _system?.serial ?? '—'),
-              _kv('Uptime', _system?.uptimeHuman ?? '—'),
+              _kv('Model', _system?.model ?? ''),
+              _kv('Firmware', _system?.firmware ?? ''),
+              _kv('Serial', _system?.serial ?? ''),
+              _kv('Uptime', _system?.uptimeHuman ?? ''),
               _kv('CPU · memory',
                   '${_system?.cpuPercent}% · ${_system?.memPercent}%'),
             ] else if (n.kind == _Kind.extender) ...[
               _kv('Role', 'Mesh extender'),
               _kv('Backhaul', '${n.rssi ?? "?"} %'),
             ] else ...[
-              _kv('IP', n.ip ?? '—'),
-              _kv('MAC', n.mac ?? '—'),
+              _kv('IP', n.ip ?? ''),
+              _kv('MAC', n.mac ?? ''),
+              if (n.mac != null) ...[
+                _kv('Vendor', _vendorLabel(n.mac!, n.label)),
+              ],
               _kv('Band',
                   n.wired ? 'Ethernet' : (n.is5G ? '5 GHz' : '2.4 GHz')),
               if (n.rssi != null) _kv('Signal', '${n.rssi} %'),
@@ -170,9 +169,18 @@ class _MeshScreenState extends State<MeshScreen> {
           SizedBox(
               width: 110,
               child: Text(k, style: const TextStyle(color: Colors.grey))),
-          Expanded(child: SelectableText(v.isEmpty ? '—' : v)),
+          Expanded(child: SelectableText(v.isEmpty ? '-' : v)),
         ]),
       );
+
+  String _vendorLabel(String mac, String name) {
+    final oui = lookupMac(mac);
+    final kind = oui.kind ?? inferKindFromName(name);
+    if (oui.vendor.isEmpty && kind == null) return 'Unknown';
+    if (oui.vendor.isEmpty) return kind!;
+    if (kind == null) return oui.vendor;
+    return '${oui.vendor} · $kind';
+  }
 }
 
 IconData _iconForKind(_Kind k) => switch (k) {
@@ -297,10 +305,25 @@ List<_LaidNode> _layoutNodes(
 _LaidNode _clientNode(ConnectedDevice c, _Kind kind, Color color,
     Offset center, double angle, double radius) {
   final named = c.displayName != c.mac && c.displayName != c.ipv4;
+  // Prefer a real name; fall back to vendor+last-MAC octet; else just
+  // the IP. Keeps the canvas labeled even when the router only knows
+  // the MAC.
+  String label;
+  if (named) {
+    label = c.displayName;
+  } else {
+    final oui = lookupMac(c.mac);
+    if (oui.vendor.isNotEmpty) {
+      final tail = c.mac.length >= 2 ? c.mac.substring(c.mac.length - 2) : '';
+      label = '${oui.vendor} ${tail}'.trim();
+    } else {
+      label = c.ipv4;
+    }
+  }
   return _LaidNode(
     id: c.mac,
     kind: kind,
-    label: c.displayName,
+    label: label,
     color: color,
     radius: named ? 10 : 7,
     rssi: c.rssi,
@@ -370,7 +393,14 @@ class _MeshCanvas extends StatefulWidget {
 class _MeshCanvasState extends State<_MeshCanvas>
     with SingleTickerProviderStateMixin {
   _LaidNode? _dragNode;
-  Offset? _dragStart;
+  double _dragRadius = 0; // original distance from router, kept on drag
+  Offset _routerPos = Offset.zero;
+  // Gesture-start snapshot — all deltas are relative so pinch never
+  // compounds frame-over-frame.
+  double _startZoom = 1.0;
+  Offset _startPan = Offset.zero;
+  Offset _startFocal = Offset.zero;
+  bool _pinching = false;
   late final Ticker _ticker;
   double _phase = 0;
 
@@ -392,9 +422,8 @@ class _MeshCanvasState extends State<_MeshCanvas>
   _LaidNode? _hitTest(Offset world) {
     for (final n in widget.nodes.reversed) {
       final actual = widget.pinned[n.id] ?? n.pos;
-      if ((actual - world).distanceSquared < n.radius * n.radius * 4) {
-        return n;
-      }
+      final hit = n.radius * 1.6;
+      if ((actual - world).distanceSquared < hit * hit) return n;
     }
     return null;
   }
@@ -407,32 +436,59 @@ class _MeshCanvasState extends State<_MeshCanvas>
     return GestureDetector(
       onTapDown: (d) {
         final hit = _hitTest(_screenToWorld(d.localPosition));
-        if (hit != null) {
-          widget.onTapNode(hit);
-        } else {
-          widget.onTapEmpty();
-        }
+        if (hit != null) widget.onTapNode(hit);
       },
       onScaleStart: (d) {
-        _dragStart = _screenToWorld(d.localFocalPoint);
-        _dragNode = _hitTest(_dragStart!);
+        _startZoom = widget.zoom;
+        _startPan = widget.pan;
+        _startFocal = d.localFocalPoint;
+        _pinching = false;
+        final world = _screenToWorld(d.localFocalPoint);
+        final hit = _hitTest(world);
+        if (hit != null &&
+            hit.kind != _Kind.router &&
+            !hit.wired) {
+          _dragNode = hit;
+          final router = widget.nodes
+              .firstWhere((n) => n.kind == _Kind.router);
+          _routerPos = widget.pinned[router.id] ?? router.pos;
+          _dragRadius = (hit.pos - _routerPos).distance;
+        } else {
+          _dragNode = null;
+        }
       },
       onScaleUpdate: (d) {
-        if (_dragNode != null &&
-            d.scale == 1.0 &&
-            _dragNode!.kind != _Kind.router &&
-            !_dragNode!.wired) {
-          widget.onPin(
-              _dragNode!.id, _screenToWorld(d.localFocalPoint));
+        // Pinch: two-finger gesture. Flutter marks it by pointerCount>1
+        // or by scale drifting away from 1.0; use pointerCount so we
+        // never confuse a long drag with a pinch.
+        if (d.pointerCount >= 2) {
+          _pinching = true;
+          _dragNode = null;
+          final newZoom = (_startZoom * d.scale).clamp(0.7, 2.0);
+          final focalWorld = (_startFocal - _startPan) / _startZoom;
+          final newPan = d.localFocalPoint - focalWorld * newZoom;
+          widget.onZoomPan(newZoom, newPan);
+          return;
+        }
+        if (_pinching) return; // ignore spurious updates post-pinch
+        if (_dragNode != null) {
+          // Orbit drag: angle follows finger, radius stays constant,
+          // so the node keeps its "signal distance" from the router.
+          final world = _screenToWorld(d.localFocalPoint);
+          final delta = world - _routerPos;
+          final dist = delta.distance;
+          if (dist < 1) return;
+          final orbit = _routerPos + delta / dist * _dragRadius;
+          widget.onPin(_dragNode!.id, orbit);
         } else {
+          // Pan the canvas.
           widget.onZoomPan(
-              widget.zoom * d.scale,
-              widget.pan +
-                  (d.focalPointDelta));
+              _startZoom, _startPan + (d.localFocalPoint - _startFocal));
         }
       },
       onScaleEnd: (_) {
         _dragNode = null;
+        _pinching = false;
       },
       child: CustomPaint(
         size: Size.infinite,
@@ -523,12 +579,14 @@ class _MeshPainter extends CustomPainter {
       }
 
       // Labels
+      // Hide label if it's "noisy": raw IP, star-name, or weak signal
+      // without a human name. Keeps the canvas from being unreadable.
       final showLabel = n.kind == _Kind.router ||
           n.kind == _Kind.extender ||
           (n.label != '*' &&
               n.label.isNotEmpty &&
               !_isIp(n.label) &&
-              (n.rssi ?? 100) >= 40);
+              ((n.rssi ?? 100) >= 40 || zoom >= 1.2));
       if (showLabel) {
         final tp = TextPainter(
           text: TextSpan(

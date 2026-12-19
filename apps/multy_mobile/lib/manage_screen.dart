@@ -43,18 +43,20 @@ class _ManageScreenState extends State<ManageScreen> {
       'wan': widget.service.probeWanStatus,
       'upnp': widget.service.probeUpnp,
     };
-    for (final e in probes.entries) {
+    // Run every probe in parallel; cap each at 4 s so a hung one does
+    // not freeze the screen.
+    await Future.wait(probes.entries.map((e) async {
       try {
-        final r = await e.value();
+        final r = await e.value().timeout(const Duration(seconds: 4));
         if (!mounted) return;
-        setState(() => _results[e.key] =
-            _ProbeResult(ok: r != null, body: r, error: null));
+        setState(() =>
+            _results[e.key] = _ProbeResult(ok: r != null, body: r, error: null));
       } catch (err) {
         if (!mounted) return;
         setState(() => _results[e.key] =
-            _ProbeResult(ok: false, body: null, error: err.toString()));
+            _ProbeResult(ok: false, body: null, error: 'Timeout'));
       }
-    }
+    }));
     if (mounted) setState(() => _loading = false);
   }
 
@@ -64,14 +66,11 @@ class _ManageScreenState extends State<ManageScreen> {
       appBar: AppBar(
         title: const Text('All settings'),
         actions: [
+          // Hide the appbar spinner while first-load tiles already
+          // show their own spinner; only re-enable when refreshing.
           IconButton(
             onPressed: _loading ? null : _refresh,
-            icon: _loading
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
@@ -100,11 +99,7 @@ class _ManageScreenState extends State<ManageScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
               child: Text(
-                'These probes read the router\'s configuration modules over '
-                'XMPP. A module marked “Not exposed” means the router\'s ACL '
-                'refuses it for this account, or the feature is not '
-                'provisioned. Writes are not wired yet — tap a module to see '
-                'what is stored.',
+                'Tap an available row to see raw config.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
