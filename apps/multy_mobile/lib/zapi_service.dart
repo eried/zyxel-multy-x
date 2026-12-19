@@ -138,16 +138,27 @@ extension ZapiFeatures on ZapiService {
     return SystemState.fromJson(r);
   }
 
-  Future<WifiConfig> fetchWifiConfig({String network = 'Main'}) async {
-    final r = await rpc(
-        'get-wifi-configuration', 'urn:zyxel:cpe:system:zyxel-system-easy123',
-        input: {'network': network});
-    final out = (r['output'] as Map?)?.cast<String, dynamic>() ?? const {};
-    return WifiConfig.fromJson(out, network: network);
+  /// Fetch every SSID BSS from the authoritative ietf-interfaces YANG config.
+  /// This is the real source; the easy123 `get-wifi-configuration` RPC
+  /// returns the setup-wizard's cached placeholders.
+  Future<List<WifiBss>> fetchWifiBssList() async {
+    final r = await getConfig(
+        'interfaces', 'urn:ietf:params:xml:ns:yang:ietf-interfaces');
+    final list = (r['interface'] as List?) ?? const [];
+    final out = <WifiBss>[];
+    for (final e in list) {
+      if (e is! Map) continue;
+      final m = e.cast<String, dynamic>();
+      if (m['if-ssid:ssid'] == null) continue;
+      out.add(WifiBss.fromJson(m));
+    }
+    return out;
   }
 
-  /// set-wifi: write SSIDs / passphrase / enabled flag for one network
-  /// (Main or Guest). Fields that are null are left untouched on the router.
+  /// set-wifi: easy123 shortcut — only updates the easy-wizard writers
+  /// (which propagate to Main/Guest on both bands). Prefer edit-config
+  /// on the real interface for per-band changes, but this is simpler for
+  /// the common cases: rename both bands at once, change the passphrase.
   Future<void> setWifi({
     required String network,
     String? ssid,
@@ -329,25 +340,95 @@ class SystemState {
   }
 }
 
-class WifiConfig {
-  WifiConfig({
-    required this.network,
+/// One SSID broadcast interface (ath0, ath1, …) — the authoritative
+/// unit of WiFi config. A phone sees a SSID; a BSS is how the router
+/// serves it on one radio.
+class WifiBss {
+  WifiBss({
+    required this.interfaceName,
+    required this.ssid,
+    required this.passphrase,
+    required this.security,
+    required this.baseRadio,
+    required this.ssidMode,
     required this.enabled,
-    required this.ssid24,
-    required this.ssid5,
   });
-  final String network;
+  final String interfaceName; // ath0, ath1, …
+  final String ssid;
+  final String passphrase;
+  final String security; // WPA2-Personal, …
+  final String baseRadio; // wifi0 (2.4), wifi1 or wifi2 (5)
+  final String ssidMode; // ap | station
   final bool enabled;
-  final String ssid24;
-  final String ssid5;
 
-  factory WifiConfig.fromJson(Map<String, dynamic> j, {String network = 'Main'}) =>
-      WifiConfig(
-        network: network,
-        enabled: j['enabled'] == true,
-        ssid24: j['ssid']?.toString() ?? '',
-        ssid5: j['ssid-5g']?.toString() ?? '',
-      );
+  bool get is5G => baseRadio != 'wifi0';
+  bool get isStation => ssidMode == 'station';
+  bool get isBackhaul => isStation || ssid.startsWith('WSQ');
+  String get bandLabel => is5G ? '5 GHz' : '2.4 GHz';
+
+  factory WifiBss.fromJson(Map<String, dynamic> j) {
+    final psk = (j['if-ssid:psk-setting'] as Map?)?.cast<String, dynamic>();
+    final pskOuter = (psk?['if-ssid:psk'] as Map?)?.cast<String, dynamic>();
+    final pskCase =
+        (pskOuter?['case_if-ssid:key-passphrase'] as Map?)?.cast<String, dynamic>();
+    return WifiBss(
+      interfaceName: j['name']?.toString() ?? '?',
+      ssid: j['if-ssid:ssid']?.toString() ?? '',
+      passphrase: pskCase?['if-ssid:key-passphrase']?.toString() ?? '',
+      security: j['if-ssid:security']?.toString() ?? '',
+      baseRadio: j['if-ssid:base-interface']?.toString() ?? '',
+      ssidMode: j['if-ssid:ssid-mode']?.toString() ?? 'ap',
+      enabled: j['enabled'] == true,
+    );
+  }
+}
+
+/// A user-facing WiFi network — one SSID that may span multiple BSSes
+/// (same SSID on 2.4 + two 5 GHz radios).
+class WifiNetwork {
+  WifiNetwork({
+    required this.ssid,
+    required this.passphrase,
+    required this.security,
+    required this.enabled,
+    required this.bands,
+    required this.isGuest,
+    required this.isBackhaul,
+  });
+  final String ssid;
+  final String passphrase;
+  final String security;
+  final bool enabled;
+  final List<String> bands; // e.g. ["2.4 GHz", "5 GHz"]
+  final bool isGuest;
+  final bool isBackhaul;
+}
+
+/// Collapse the per-interface BSS list into user-facing networks.
+List<WifiNetwork> groupWifiBssByNetwork(List<WifiBss> bss) {
+  final byKey = <String, List<WifiBss>>{};
+  for (final b in bss) {
+    if (b.ssid.isEmpty) continue;
+    byKey.putIfAbsent(b.ssid, () => []).add(b);
+  }
+  return [
+    for (final e in byKey.entries)
+      WifiNetwork(
+        ssid: e.key,
+        passphrase: e.value.first.passphrase,
+        security: e.value.first.security,
+        enabled: e.value.any((b) => b.enabled),
+        bands: {
+          for (final b in e.value) b.bandLabel,
+        }.toList()..sort(),
+        isGuest: e.key.toLowerCase().contains('guest'),
+        isBackhaul: e.value.any((b) => b.isBackhaul),
+      )
+  ]..sort((a, b) {
+      if (a.isBackhaul != b.isBackhaul) return a.isBackhaul ? 1 : -1;
+      if (a.isGuest != b.isGuest) return a.isGuest ? 1 : -1;
+      return a.ssid.compareTo(b.ssid);
+    });
 }
 
 class MeshNode {

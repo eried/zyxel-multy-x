@@ -366,7 +366,7 @@ class _SiteScreenState extends State<SiteScreen> {
   bool _loading = false;
   String? _error;
   SystemState? _state;
-  WifiConfig? _wifi;
+  List<WifiNetwork>? _wifiNetworks;
   List<MeshNode>? _extenders;
   int? _onlineDevices;
   int? _totalDevices;
@@ -388,13 +388,13 @@ class _SiteScreenState extends State<SiteScreen> {
       // Sequential — Kotlin bridge opens/closes its own socket per call; cheap
       // enough for a one-shot refresh, and keeps the Zyxel rate-limiter happy.
       final sys = await widget.service.fetchSystemState();
-      final wifi = await widget.service.fetchWifiConfig();
+      final bssList = await widget.service.fetchWifiBssList();
       final ext = await widget.service.fetchExtenders();
       final devs = await widget.service.fetchNetworkDevices();
       if (!mounted) return;
       setState(() {
         _state = sys;
-        _wifi = wifi;
+        _wifiNetworks = groupWifiBssByNetwork(bssList);
         _extenders = ext;
         _onlineDevices = devs.where((d) => d.online).length;
         _totalDevices = devs.length;
@@ -477,7 +477,7 @@ class _SiteScreenState extends State<SiteScreen> {
                 ),
               ),
             if (_state != null) _routerCard(context, _state!),
-            if (_wifi != null) _wifiCard(context, _wifi!),
+            if (_wifiNetworks != null) _wifiCard(context, _wifiNetworks!),
             if (_extenders != null) _meshCard(context, _extenders!),
             if (_onlineDevices != null) _devicesCard(context),
             Card(
@@ -553,7 +553,8 @@ class _SiteScreenState extends State<SiteScreen> {
     );
   }
 
-  Widget _wifiCard(BuildContext ctx, WifiConfig w) {
+  Widget _wifiCard(BuildContext ctx, List<WifiNetwork> nets) {
+    final visible = nets.where((n) => !n.isBackhaul).toList();
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -561,13 +562,40 @@ class _SiteScreenState extends State<SiteScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              Icon(w.enabled ? Icons.wifi : Icons.wifi_off),
+              const Icon(Icons.wifi),
               const SizedBox(width: 12),
-              Text('WiFi', style: Theme.of(ctx).textTheme.titleLarge),
+              Text('WiFi (${visible.length})',
+                  style: Theme.of(ctx).textTheme.titleLarge),
             ]),
             const SizedBox(height: 8),
-            _kv('2.4 GHz SSID', w.ssid24),
-            _kv('5 GHz SSID', w.ssid5),
+            for (final n in visible)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(children: [
+                  Icon(n.enabled ? Icons.wifi : Icons.wifi_off,
+                      size: 20, color: n.enabled ? null : Colors.grey),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(n.ssid,
+                            style: const TextStyle(fontWeight: FontWeight.w500)),
+                        Text('${n.bands.join(" + ")} · ${n.security}',
+                            style: Theme.of(ctx).textTheme.bodySmall),
+                      ],
+                    ),
+                  ),
+                  if (n.isGuest)
+                    Chip(
+                      label: const Text('guest'),
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                      backgroundColor:
+                          Theme.of(ctx).colorScheme.secondaryContainer,
+                    ),
+                ]),
+              ),
           ],
         ),
       ),
@@ -779,8 +807,8 @@ class WifiScreen extends StatefulWidget {
 class _WifiScreenState extends State<WifiScreen> {
   bool _loading = false;
   String? _error;
-  WifiConfig? _main;
-  WifiConfig? _guest;
+  List<WifiNetwork>? _networks;
+  bool _showBackhaul = false;
 
   @override
   void initState() {
@@ -794,13 +822,9 @@ class _WifiScreenState extends State<WifiScreen> {
       _error = null;
     });
     try {
-      final m = await widget.service.fetchWifiConfig(network: 'Main');
-      final g = await widget.service.fetchWifiConfig(network: 'Guest');
+      final bss = await widget.service.fetchWifiBssList();
       if (!mounted) return;
-      setState(() {
-        _main = m;
-        _guest = g;
-      });
+      setState(() => _networks = groupWifiBssByNetwork(bss));
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -808,9 +832,9 @@ class _WifiScreenState extends State<WifiScreen> {
     }
   }
 
-  Future<void> _edit(WifiConfig cfg) async {
+  Future<void> _edit(WifiNetwork n) async {
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
-        builder: (_) => EditWifiScreen(service: widget.service, config: cfg)));
+        builder: (_) => EditWifiScreen(service: widget.service, network: n)));
     if (changed == true) _refresh();
   }
 
@@ -841,17 +865,33 @@ class _WifiScreenState extends State<WifiScreen> {
                         color: Theme.of(context).colorScheme.onErrorContainer)),
               ),
             ),
-          if (_main != null) _wifiCard(context, _main!, 'Main WiFi'),
-          if (_guest != null) _wifiCard(context, _guest!, 'Guest WiFi'),
+          if (_networks != null) ...[
+            for (final n in _networks!.where((e) => !e.isBackhaul))
+              _wifiCard(context, n),
+            if (_networks!.any((e) => e.isBackhaul))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _showBackhaul = !_showBackhaul),
+                  icon: Icon(_showBackhaul ? Icons.expand_less : Icons.expand_more),
+                  label: Text(_showBackhaul
+                      ? 'Hide mesh backhaul'
+                      : 'Show mesh backhaul (advanced)'),
+                ),
+              ),
+            if (_showBackhaul)
+              for (final n in _networks!.where((e) => e.isBackhaul))
+                _wifiCard(context, n),
+          ],
         ],
       ),
     );
   }
 
-  Widget _wifiCard(BuildContext ctx, WifiConfig w, String title) {
+  Widget _wifiCard(BuildContext ctx, WifiNetwork n) {
     return Card(
       child: InkWell(
-        onTap: () => _edit(w),
+        onTap: n.isBackhaul ? null : () => _edit(n),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -859,20 +899,26 @@ class _WifiScreenState extends State<WifiScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(children: [
-                Icon(w.enabled ? Icons.wifi : Icons.wifi_off,
-                    color: w.enabled
+                Icon(n.enabled ? Icons.wifi : Icons.wifi_off,
+                    color: n.enabled
                         ? Theme.of(ctx).colorScheme.primary
                         : Colors.grey),
                 const SizedBox(width: 12),
-                Text(title, style: Theme.of(ctx).textTheme.titleLarge),
-                const Spacer(),
-                const Icon(Icons.edit, size: 18),
+                Expanded(
+                  child: Text(n.ssid,
+                      style: Theme.of(ctx).textTheme.titleLarge,
+                      overflow: TextOverflow.ellipsis),
+                ),
+                if (n.isGuest) const Chip(label: Text('guest')),
+                if (n.isBackhaul) const Chip(label: Text('mesh')),
+                if (!n.isBackhaul) const Icon(Icons.edit, size: 18),
               ]),
               const SizedBox(height: 8),
-              _kv('Status', w.enabled ? 'Enabled' : 'Disabled'),
-              _kv('2.4 GHz SSID', w.ssid24),
-              _kv('5 GHz SSID', w.ssid5),
-              _kv('Password', '•••••••• (hidden by router)'),
+              _kv('Bands', n.bands.join(' + ')),
+              _kv('Security', n.security),
+              _kv('Status', n.enabled ? 'Enabled' : 'Disabled'),
+              _kv('Password',
+                  n.passphrase.isEmpty ? '— (none)' : '•' * n.passphrase.length),
             ],
           ),
         ),
@@ -883,7 +929,7 @@ class _WifiScreenState extends State<WifiScreen> {
   Widget _kv(String k, String v) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(children: [
-          SizedBox(width: 110, child: Text(k, style: const TextStyle(color: Colors.grey))),
+          SizedBox(width: 90, child: Text(k, style: const TextStyle(color: Colors.grey))),
           Expanded(child: Text(v.isEmpty ? '—' : v)),
         ]),
       );
@@ -892,54 +938,56 @@ class _WifiScreenState extends State<WifiScreen> {
 // ───── WiFi edit screen ─────────────────────────────────────────────────────
 
 class EditWifiScreen extends StatefulWidget {
-  const EditWifiScreen({super.key, required this.service, required this.config});
+  const EditWifiScreen({super.key, required this.service, required this.network});
   final ZapiService service;
-  final WifiConfig config;
+  final WifiNetwork network;
   @override
   State<EditWifiScreen> createState() => _EditWifiScreenState();
 }
 
 class _EditWifiScreenState extends State<EditWifiScreen> {
-  late final TextEditingController _ssid = TextEditingController(text: widget.config.ssid24);
-  late final TextEditingController _ssid5 = TextEditingController(text: widget.config.ssid5);
-  final TextEditingController _psk = TextEditingController();
-  late bool _enabled = widget.config.enabled;
+  late final TextEditingController _ssid =
+      TextEditingController(text: widget.network.ssid);
+  late final TextEditingController _psk =
+      TextEditingController(text: widget.network.passphrase);
+  late bool _enabled = widget.network.enabled;
   bool _showPsk = false;
   bool _saving = false;
+
+  // easy123 set-wifi groups per "network" (Main / Guest). The YANG name of
+  // the group is the first word from the SSID; good enough mapping for
+  // this stock-app flow and matches what the real router does.
+  String get _easyNetwork => widget.network.isGuest ? 'Guest' : 'Main';
 
   @override
   void dispose() {
     _ssid.dispose();
-    _ssid5.dispose();
     _psk.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     final ssid = _ssid.text.trim();
-    final ssid5 = _ssid5.text.trim();
     final psk = _psk.text;
     if (ssid.isEmpty || ssid.length > 32) {
-      _snack('2.4 GHz SSID must be 1-32 chars');
+      _snack('SSID must be 1-32 chars');
       return;
     }
-    if (ssid5.isEmpty || ssid5.length > 32) {
-      _snack('5 GHz SSID must be 1-32 chars');
-      return;
-    }
-    if (psk.isNotEmpty && (psk.length < 8 || psk.length > 63)) {
-      _snack('Password must be 8-63 chars (or empty to keep current)');
+    if (psk.length < 8 || psk.length > 63) {
+      _snack('Password must be 8-63 chars');
       return;
     }
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Apply ${widget.config.network} WiFi changes?'),
-        content: const Text(
-            'Every device on this network will briefly disconnect. '
-            'The new settings go live in a few seconds.'),
+        title: Text('Apply $_easyNetwork WiFi changes?'),
+        content: Text(
+            'Every device on ${widget.network.ssid} will briefly disconnect. '
+            'Changes go live in a few seconds, on ${widget.network.bands.join(" + ")}.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('Apply')),
@@ -950,11 +998,11 @@ class _EditWifiScreenState extends State<EditWifiScreen> {
     setState(() => _saving = true);
     try {
       await widget.service.setWifi(
-        network: widget.config.network,
-        ssid: ssid == widget.config.ssid24 ? null : ssid,
-        ssid5g: ssid5 == widget.config.ssid5 ? null : ssid5,
-        enabled: _enabled == widget.config.enabled ? null : _enabled,
-        passphrase: psk.isEmpty ? null : psk,
+        network: _easyNetwork,
+        ssid: ssid == widget.network.ssid ? null : ssid,
+        ssid5g: ssid == widget.network.ssid ? null : ssid,
+        enabled: _enabled == widget.network.enabled ? null : _enabled,
+        passphrase: psk == widget.network.passphrase ? null : psk,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -973,11 +1021,26 @@ class _EditWifiScreenState extends State<EditWifiScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final n = widget.network;
     return Scaffold(
-      appBar: AppBar(title: Text('Edit ${widget.config.network} WiFi')),
+      appBar: AppBar(title: Text('Edit ${n.ssid}')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(children: [
+                const Icon(Icons.info_outline, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: Text(
+                        '${n.bands.join(" + ")} · ${n.security}${n.isGuest ? " · guest" : ""}',
+                        style: Theme.of(context).textTheme.bodySmall)),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 8),
           SwitchListTile(
             title: const Text('WiFi enabled'),
             value: _enabled,
@@ -988,15 +1051,9 @@ class _EditWifiScreenState extends State<EditWifiScreen> {
             controller: _ssid,
             decoration: const InputDecoration(
               border: OutlineInputBorder(),
-              labelText: '2.4 GHz SSID',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _ssid5,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              labelText: '5 GHz SSID',
+              labelText: 'SSID',
+              helperText:
+                  'The same name is broadcast on every band (2.4 GHz + 5 GHz).',
             ),
           ),
           const SizedBox(height: 12),
@@ -1005,7 +1062,8 @@ class _EditWifiScreenState extends State<EditWifiScreen> {
             obscureText: !_showPsk,
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
-              labelText: 'New password (leave empty to keep current)',
+              labelText: 'Password',
+              helperText: '8-63 characters',
               suffixIcon: IconButton(
                 icon: Icon(_showPsk ? Icons.visibility_off : Icons.visibility),
                 onPressed: () => setState(() => _showPsk = !_showPsk),
@@ -1017,15 +1075,12 @@ class _EditWifiScreenState extends State<EditWifiScreen> {
             onPressed: _saving ? null : _save,
             icon: _saving
                 ? const SizedBox(
-                    width: 20, height: 20,
+                    width: 20,
+                    height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.save),
             label: const Text('Save'),
           ),
-          const SizedBox(height: 8),
-          Text(
-              'The router does not return the current password, so this field is blank. Fill it in only to change the password.',
-              style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );
