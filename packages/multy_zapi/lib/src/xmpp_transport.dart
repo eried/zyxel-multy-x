@@ -331,6 +331,32 @@ class XmppZapiTransport implements ZapiTransport {
     await c.future.timeout(_connectTimeout);
   }
 
+  /// Fetches the XMPP roster. For a Zyxel cloud user, every entry whose JID
+  /// looks like `<something>-S<serial>@xmpp.zyxel.com` is a paired router —
+  /// no need to ask the user to type anything.
+  Future<List<RosterItem>> queryRoster() async {
+    await _connect();
+    final id = 'roster-${_nextId()}';
+    final c = Completer<XmlElement>();
+    _iqResponses[id] = c;
+    _write(
+        '<iq id="$id" type="get"><query xmlns="jabber:iq:roster"/></iq>');
+    final iq = await c.future.timeout(_replyTimeout);
+    final query = iq.findElements('query').firstOrNull;
+    if (query == null) return const [];
+    final out = <RosterItem>[];
+    for (final it in query.findElements('item')) {
+      final jid = it.getAttribute('jid');
+      if (jid == null || jid.isEmpty) continue;
+      out.add(RosterItem(
+        jid: jid,
+        name: it.getAttribute('name'),
+        subscription: it.getAttribute('subscription') ?? '',
+      ));
+    }
+    return out;
+  }
+
   void _write(String s) {
     _log('>>> $s');
     _socket!.add(utf8.encode(s));
@@ -420,6 +446,25 @@ class _Hit {
   _Hit(this.text, this.end);
   final String text;
   final int end;
+}
+
+/// One entry from the user's XMPP roster.
+class RosterItem {
+  const RosterItem({required this.jid, required this.subscription, this.name});
+  final String jid;
+  final String subscription;
+  final String? name;
+
+  /// Zyxel mesh router JIDs end in `-S<serial>@xmpp.zyxel.com`.
+  bool get looksLikeRouter {
+    final at = jid.indexOf('@');
+    if (at < 0) return false;
+    final local = jid.substring(0, at);
+    final dash = local.lastIndexOf('-S');
+    return dash > 0 &&
+        local.length - dash >= 4 &&
+        jid.toLowerCase().endsWith('@xmpp.zyxel.com');
+  }
 }
 
 extension<T> on Iterable<T> {
