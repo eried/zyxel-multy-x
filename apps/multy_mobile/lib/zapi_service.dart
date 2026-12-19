@@ -103,12 +103,24 @@ class ZapiService {
   }
 
   Future<Map<String, dynamic>> _send(Map<String, dynamic> body) async {
-    final t = await _openTransport();
-    try {
-      return await t.send(body);
-    } finally {
-      await t.close();
+    // One retry on SASL not-authorized: /api/v1/my/info rotates the
+    // xmpp password on every call and sometimes our previous socket
+    // uses the pre-rotation value. Refresh and try again.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final t = await _openTransport();
+      try {
+        return await t.send(body);
+      } catch (e) {
+        final s = e.toString();
+        final retriable = s.contains('not-authorized') ||
+            s.contains('SASL failed') ||
+            s.contains('xmpp_error');
+        if (!retriable || attempt == 1) rethrow;
+      } finally {
+        await t.close();
+      }
     }
+    throw ZapiTransportError('send failed');
   }
 
   Map<String, dynamic> _unwrapGet(Map<String, dynamic> reply, String root) {
