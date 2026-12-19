@@ -6,16 +6,17 @@ import 'package:flutter/scheduler.dart';
 import 'mac_vendor.dart';
 import 'zapi_service.dart';
 
-// Mesh topology screen. Radial layout: router at center, extenders on
-// an inner ring with radius ∝ 1/backhaul-RSSI, clients on outer arcs
-// bucketed by band. RSSI → distance from the center so weak devices
-// visibly drift outward. No Verlet; the radial positions already
-// encode the metaphor.
-//
-// Honest v1: all clients hang off the router pole. Zyxel does not
-// expose per-client BSSID, so we do not fake parent-AP attribution to
-// the extender. Backhaul link renders rigidly, extender renders as
-// its own node, clients belong to the mesh as a whole.
+// Mesh topology view. v2: physics-based layout. Every node has:
+//   - a target angle on its sector (5 GHz upper arc, 2.4 lower,
+//     Ethernet short spokes),
+//   - a target distance from the router (RSSI stronger = closer),
+//   - velocity + position integrated once per frame,
+//   - pairwise repulsion so circles never overlap,
+//   - a soft angular spring + radial spring back to its target.
+// The router sits at center, immovable. Dragging a node pins it to
+// the finger; neighbours feel its repulsion and slide out of the way.
+// On release the spring pulls it back to its natural slot, unless
+// the user long-pressed to pin it there permanently.
 
 class MeshScreen extends StatefulWidget {
   const MeshScreen({super.key, required this.service});
@@ -30,10 +31,6 @@ class _MeshScreenState extends State<MeshScreen> {
   SystemState? _system;
   List<MeshNode>? _extenders;
   List<ConnectedDevice>? _devices;
-
-  final Map<String, Offset> _pinned = {}; // mac → user-dragged position
-  double _zoom = 1.0;
-  Offset _pan = Offset.zero;
 
   @override
   void initState() {
@@ -70,9 +67,8 @@ class _MeshScreenState extends State<MeshScreen> {
         title: const Text('Mesh'),
         actions: [
           IconButton(
-            onPressed: _loading ? null : _refresh,
-            icon: const Icon(Icons.refresh),
-          ),
+              onPressed: _loading ? null : _refresh,
+              icon: const Icon(Icons.refresh)),
         ],
       ),
       body: _error != null
@@ -86,38 +82,18 @@ class _MeshScreenState extends State<MeshScreen> {
                 ),
               ),
             )
-          : LayoutBuilder(
-              builder: (context, box) {
-                if (_system == null) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final nodes = _layoutNodes(
-                  Size(box.maxWidth, box.maxHeight),
-                  _system!,
-                  _extenders ?? const [],
-                  _devices ?? const [],
-                );
-                return _MeshCanvas(
-                  nodes: nodes,
-                  pinned: _pinned,
-                  zoom: _zoom,
-                  pan: _pan,
-                  onZoomPan: (z, p) {
-                    setState(() {
-                      _zoom = z.clamp(0.5, 3.0);
-                      _pan = p;
-                    });
-                  },
-                  onPin: (mac, pos) => setState(() => _pinned[mac] = pos),
-                  onTapNode: (n) => _openSheet(n),
-                  onTapEmpty: () {},
-                );
-              },
-            ),
+          : _system == null
+              ? const Center(child: CircularProgressIndicator())
+              : _MeshWorld(
+                  system: _system!,
+                  extenders: _extenders ?? const [],
+                  devices: _devices ?? const [],
+                  onTapNode: _openSheet,
+                ),
     );
   }
 
-  Future<void> _openSheet(_LaidNode n) async {
+  Future<void> _openSheet(_Node n) async {
     final theme = Theme.of(context);
     await showModalBottomSheet<void>(
       context: context,
@@ -129,7 +105,7 @@ class _MeshScreenState extends State<MeshScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              Icon(_iconForKind(n.kind), size: 28, color: n.color),
+              Icon(_iconForKind(n), size: 28, color: n.color),
               const SizedBox(width: 10),
               Expanded(
                   child: Text(n.label,
@@ -142,20 +118,19 @@ class _MeshScreenState extends State<MeshScreen> {
               _kv('Firmware', _system?.firmware ?? ''),
               _kv('Serial', _system?.serial ?? ''),
               _kv('Uptime', _system?.uptimeHuman ?? ''),
-              _kv('CPU · memory',
+              _kv('CPU · mem',
                   '${_system?.cpuPercent}% · ${_system?.memPercent}%'),
             ] else if (n.kind == _Kind.extender) ...[
               _kv('Role', 'Mesh extender'),
-              _kv('Backhaul', '${n.rssi ?? "?"} %'),
+              _kv('Model', n.label),
+              if (n.rssi != null) _kv('Backhaul', '${n.rssi}%'),
             ] else ...[
-              _kv('IP', n.ip ?? ''),
-              _kv('MAC', n.mac ?? ''),
-              if (n.mac != null) ...[
-                _kv('Vendor', _vendorLabel(n.mac!, n.label)),
-              ],
+              _kv('Vendor', _vendorLabel(n.mac, n.label)),
+              _kv('IP', n.ip),
+              _kv('MAC', n.mac),
               _kv('Band',
                   n.wired ? 'Ethernet' : (n.is5G ? '5 GHz' : '2.4 GHz')),
-              if (n.rssi != null) _kv('Signal', '${n.rssi} %'),
+              if (n.rssi != null) _kv('Signal', '${n.rssi}%'),
             ],
           ],
         ),
@@ -167,7 +142,7 @@ class _MeshScreenState extends State<MeshScreen> {
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(children: [
           SizedBox(
-              width: 110,
+              width: 100,
               child: Text(k, style: const TextStyle(color: Colors.grey))),
           Expanded(child: SelectableText(v.isEmpty ? '-' : v)),
         ]),
@@ -181,236 +156,115 @@ class _MeshScreenState extends State<MeshScreen> {
     if (kind == null) return oui.vendor;
     return '${oui.vendor} · $kind';
   }
+
+  IconData _iconForKind(_Node n) => switch (n.kind) {
+        _Kind.router => Icons.router,
+        _Kind.extender => Icons.hub,
+        _Kind.wired => Icons.cable,
+        _Kind.wireless => _wifiIconFor(n),
+      };
+
+  IconData _wifiIconFor(_Node n) {
+    final k = lookupMac(n.mac).kind ?? inferKindFromName(n.label);
+    return switch (k) {
+      'phone' => Icons.smartphone,
+      'laptop' => Icons.laptop_mac,
+      'tv' => Icons.tv,
+      'speaker' => Icons.speaker,
+      'printer' => Icons.print,
+      'nas' => Icons.storage,
+      'camera' => Icons.videocam,
+      'iot' => Icons.light,
+      _ => Icons.wifi,
+    };
+  }
 }
 
-IconData _iconForKind(_Kind k) => switch (k) {
-      _Kind.router => Icons.router,
-      _Kind.extender => Icons.hub,
-      _Kind.wired => Icons.cable,
-      _Kind.wireless => Icons.wifi,
-    };
-
-// ───── layout ──────────────────────────────────────────────────────────────
+// ───── Node model ──────────────────────────────────────────────────────────
 
 enum _Kind { router, extender, wired, wireless }
 
-class _LaidNode {
-  _LaidNode({
+class _Node {
+  _Node({
     required this.id,
     required this.kind,
     required this.label,
     required this.color,
     required this.radius,
+    required this.targetAngle,
+    required this.targetDist,
     required this.pos,
     this.rssi,
     this.wired = false,
     this.is5G = false,
-    this.ip,
-    this.mac,
+    this.ip = '',
+    this.mac = '',
   });
-  final String id; // mac for devices, "router", "ext:N" for others
+  final String id;
   final _Kind kind;
   final String label;
   final Color color;
   final double radius;
+  double targetAngle; // ideal angle from router, radians
+  double targetDist; // ideal distance from router
   Offset pos;
+  Offset vel = Offset.zero;
+  bool pinned = false; // user is actively dragging
+  bool anchored = false; // user long-pressed to fix in place
   final int? rssi;
   final bool wired;
   final bool is5G;
-  final String? ip;
-  final String? mac;
+  final String ip;
+  final String mac;
 }
 
-List<_LaidNode> _layoutNodes(
-  Size size,
-  SystemState sys,
-  List<MeshNode> extenders,
-  List<ConnectedDevice> clients,
-) {
-  final center = Offset(size.width / 2, size.height * 0.42);
-  final minSide = math.min(size.width, size.height);
-  final maxR = minSide * 0.45;
-
-  final nodes = <_LaidNode>[
-    _LaidNode(
-      id: 'router',
-      kind: _Kind.router,
-      label: sys.model,
-      color: const Color(0xFF6366F1),
-      radius: 34,
-      pos: center,
-    ),
-  ];
-
-  // Extender ring: 1 → bottom-right, 2 → 120° apart
-  for (var i = 0; i < extenders.length; i++) {
-    final angle = (extenders.length == 1)
-        ? math.pi * 0.25
-        : (2 * math.pi * i / extenders.length) - math.pi / 2;
-    final r = minSide * 0.22;
-    nodes.add(_LaidNode(
-      id: 'ext:$i',
-      kind: _Kind.extender,
-      label: extenders[i].model,
-      color: const Color(0xFF818CF8),
-      radius: 24,
-      rssi: 80,
-      pos: Offset(
-          center.dx + math.cos(angle) * r, center.dy + math.sin(angle) * r),
-    ));
-  }
-
-  // Clients: bucket by band
-  final wired = clients.where((c) => c.ethernet).toList();
-  final band5 = clients.where((c) => !c.ethernet && c.is5G).toList();
-  final band24 = clients.where((c) => !c.ethernet && !c.is5G).toList();
-
-  // Wired: short rigid spokes radiating down-right
-  for (var i = 0; i < wired.length; i++) {
-    final a = math.pi * 0.1 + i * 0.12;
-    final r = minSide * 0.12 + i * 6;
-    nodes.add(_clientNode(
-        wired[i], _Kind.wired, const Color(0xFF475569), center, a, r));
-  }
-
-  // 5 GHz: upper hemisphere arc, closer = stronger
-  _distributeArc(
-    band5,
-    center,
-    nodes,
-    startAngle: -math.pi + 0.3,
-    endAngle: -0.3,
-    minR: minSide * 0.18,
-    maxR: maxR,
-    color: const Color(0xFF14B8A6),
-    is5G: true,
-  );
-
-  // 2.4 GHz: lower hemisphere arc
-  _distributeArc(
-    band24,
-    center,
-    nodes,
-    startAngle: 0.3,
-    endAngle: math.pi - 0.3,
-    minR: minSide * 0.18,
-    maxR: maxR,
-    color: const Color(0xFFF59E0B),
-    is5G: false,
-  );
-
-  return nodes;
-}
-
-_LaidNode _clientNode(ConnectedDevice c, _Kind kind, Color color,
-    Offset center, double angle, double radius) {
-  final named = c.displayName != c.mac && c.displayName != c.ipv4;
-  // Prefer a real name; fall back to vendor+last-MAC octet; else just
-  // the IP. Keeps the canvas labeled even when the router only knows
-  // the MAC.
-  String label;
-  if (named) {
-    label = c.displayName;
-  } else {
-    final oui = lookupMac(c.mac);
-    if (oui.vendor.isNotEmpty) {
-      final tail = c.mac.length >= 2 ? c.mac.substring(c.mac.length - 2) : '';
-      label = '${oui.vendor} ${tail}'.trim();
-    } else {
-      label = c.ipv4;
-    }
-  }
-  return _LaidNode(
-    id: c.mac,
-    kind: kind,
-    label: label,
-    color: color,
-    radius: named ? 10 : 7,
-    rssi: c.rssi,
-    wired: c.ethernet,
-    is5G: !c.ethernet && c.is5G,
-    ip: c.ipv4,
-    mac: c.mac,
-    pos: Offset(
-        center.dx + math.cos(angle) * radius,
-        center.dy + math.sin(angle) * radius),
-  );
-}
-
-void _distributeArc(
-  List<ConnectedDevice> items,
-  Offset center,
-  List<_LaidNode> out, {
-  required double startAngle,
-  required double endAngle,
-  required double minR,
-  required double maxR,
-  required Color color,
-  required bool is5G,
-}) {
-  if (items.isEmpty) return;
-  // Two-ring distribution inside the arc so labels do not overlap at
-  // the same angle
-  final sorted = [...items]
-    ..sort((a, b) => (b.rssi ?? 0).compareTo(a.rssi ?? 0));
-  for (var i = 0; i < sorted.length; i++) {
-    final frac = sorted.length == 1 ? 0.5 : i / (sorted.length - 1);
-    final angle = startAngle + (endAngle - startAngle) * frac;
-    final rssi = (sorted[i].rssi ?? 50).clamp(0, 100);
-    final rssiDist = ((100 - rssi) / 100).clamp(0.0, 1.0);
-    final ring = (i.isOdd ? 1.0 : 0.0) * (maxR - minR) * 0.22;
-    final r = minR + rssiDist * (maxR - minR) * 0.7 + ring;
-    out.add(_clientNode(sorted[i], is5G ? _Kind.wireless : _Kind.wireless,
-        color, center, angle, r));
-  }
-}
-
-// ───── canvas + gestures ───────────────────────────────────────────────────
-
-class _MeshCanvas extends StatefulWidget {
-  const _MeshCanvas({
-    required this.nodes,
-    required this.pinned,
-    required this.zoom,
-    required this.pan,
-    required this.onZoomPan,
-    required this.onPin,
+class _MeshWorld extends StatefulWidget {
+  const _MeshWorld({
+    required this.system,
+    required this.extenders,
+    required this.devices,
     required this.onTapNode,
-    required this.onTapEmpty,
   });
-  final List<_LaidNode> nodes;
-  final Map<String, Offset> pinned;
-  final double zoom;
-  final Offset pan;
-  final void Function(double z, Offset p) onZoomPan;
-  final void Function(String mac, Offset pos) onPin;
-  final void Function(_LaidNode) onTapNode;
-  final VoidCallback onTapEmpty;
+  final SystemState system;
+  final List<MeshNode> extenders;
+  final List<ConnectedDevice> devices;
+  final void Function(_Node) onTapNode;
   @override
-  State<_MeshCanvas> createState() => _MeshCanvasState();
+  State<_MeshWorld> createState() => _MeshWorldState();
 }
 
-class _MeshCanvasState extends State<_MeshCanvas>
+class _MeshWorldState extends State<_MeshWorld>
     with SingleTickerProviderStateMixin {
-  _LaidNode? _dragNode;
-  double _dragRadius = 0; // original distance from router, kept on drag
-  Offset _routerPos = Offset.zero;
-  // Gesture-start snapshot — all deltas are relative so pinch never
-  // compounds frame-over-frame.
+  late List<_Node> _nodes;
+  late Offset _center;
+  Size _size = Size.zero;
+  late final Ticker _ticker;
+  double _phase = 0;
+  Duration _lastTick = Duration.zero;
+
+  // Gesture state
+  _Node? _dragNode;
+  double _zoom = 1.0;
   double _startZoom = 1.0;
+  Offset _pan = Offset.zero;
   Offset _startPan = Offset.zero;
   Offset _startFocal = Offset.zero;
   bool _pinching = false;
-  late final Ticker _ticker;
-  double _phase = 0;
 
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker((d) {
-      setState(() => _phase = d.inMilliseconds / 1200);
-    })
-      ..start();
+    _nodes = [];
+    _ticker = createTicker(_onTick)..start();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MeshWorld old) {
+    super.didUpdateWidget(old);
+    if (old.devices.length != widget.devices.length ||
+        old.extenders.length != widget.extenders.length) {
+      _rebuildNodes();
+    }
   }
 
   @override
@@ -419,127 +273,340 @@ class _MeshCanvasState extends State<_MeshCanvas>
     super.dispose();
   }
 
-  _LaidNode? _hitTest(Offset world) {
-    for (final n in widget.nodes.reversed) {
-      final actual = widget.pinned[n.id] ?? n.pos;
-      final hit = n.radius * 1.6;
-      if ((actual - world).distanceSquared < hit * hit) return n;
+  void _onTick(Duration d) {
+    final dtMs = (_lastTick == Duration.zero
+            ? 16
+            : (d - _lastTick).inMilliseconds)
+        .clamp(1, 32);
+    _lastTick = d;
+    _phase = d.inMilliseconds / 1200;
+    if (_size != Size.zero) _step(dtMs / 1000.0);
+    setState(() {});
+  }
+
+  void _rebuildNodes() {
+    if (_size == Size.zero) return;
+    _center = Offset(_size.width / 2, _size.height * 0.5);
+    final minSide = math.min(_size.width, _size.height);
+    final maxR = minSide * 0.44;
+
+    _nodes = [
+      _Node(
+        id: 'router',
+        kind: _Kind.router,
+        label: widget.system.model.isEmpty ? 'Router' : widget.system.model,
+        color: const Color(0xFF6366F1),
+        radius: 30,
+        targetAngle: 0,
+        targetDist: 0,
+        pos: _center,
+      ),
+    ];
+
+    // Extenders: inner ring, radius ∝ 1 / backhaul RSSI (default 70%).
+    for (var i = 0; i < widget.extenders.length; i++) {
+      final e = widget.extenders[i];
+      final rssi = (e.backhaulRssi ?? 70).clamp(10, 100);
+      final r = minSide * 0.17 + (100 - rssi) * 0.6;
+      final a = widget.extenders.length == 1
+          ? math.pi * 0.25
+          : (i * 2 * math.pi / widget.extenders.length);
+      _nodes.add(_Node(
+        id: 'ext:$i',
+        kind: _Kind.extender,
+        label: e.model,
+        color: const Color(0xFF818CF8),
+        radius: 22,
+        rssi: rssi,
+        targetAngle: a,
+        targetDist: r,
+        pos: _center + Offset(math.cos(a) * r, math.sin(a) * r),
+      ));
+    }
+
+    final wired = widget.devices.where((c) => c.ethernet).toList();
+    final b5 = widget.devices.where((c) => !c.ethernet && c.is5G).toList();
+    final b24 = widget.devices.where((c) => !c.ethernet && !c.is5G).toList();
+
+    // Ethernet nodes on short spokes to the right of the router.
+    for (var i = 0; i < wired.length; i++) {
+      final a = math.pi * 1.6 + i * 0.25;
+      final r = minSide * 0.1 + i * 10;
+      _nodes.add(_mkClient(
+          wired[i], _Kind.wired, const Color(0xFF475569), a, r));
+    }
+
+    // 5 GHz on the upper hemisphere, 2.4 on the lower; each sorted by
+    // RSSI so the strongest sit closest to the router sector centre.
+    _distributeArc(b5, startAngle: -math.pi + 0.3, endAngle: -0.3,
+        minR: minSide * 0.16, maxR: maxR,
+        color: const Color(0xFF14B8A6), is5G: true);
+    _distributeArc(b24, startAngle: 0.3, endAngle: math.pi - 0.3,
+        minR: minSide * 0.16, maxR: maxR,
+        color: const Color(0xFFF59E0B), is5G: false);
+  }
+
+  _Node _mkClient(ConnectedDevice c, _Kind kind, Color color,
+      double angle, double radius) {
+    final named = c.displayName != c.mac && c.displayName != c.ipv4;
+    final rssi = c.rssi;
+    String label;
+    if (named) {
+      label = c.displayName;
+    } else {
+      final oui = lookupMac(c.mac);
+      label = oui.vendor.isNotEmpty ? oui.vendor : c.ipv4;
+    }
+    return _Node(
+      id: c.mac,
+      kind: kind,
+      label: label,
+      color: color,
+      radius: named ? 22 : 18,
+      rssi: rssi,
+      wired: c.ethernet,
+      is5G: !c.ethernet && c.is5G,
+      ip: c.ipv4,
+      mac: c.mac,
+      targetAngle: angle,
+      targetDist: radius,
+      pos: _center + Offset(math.cos(angle) * radius, math.sin(angle) * radius),
+    );
+  }
+
+  void _distributeArc(
+    List<ConnectedDevice> items, {
+    required double startAngle,
+    required double endAngle,
+    required double minR,
+    required double maxR,
+    required Color color,
+    required bool is5G,
+  }) {
+    if (items.isEmpty) return;
+    final sorted = [...items]
+      ..sort((a, b) => (b.rssi ?? 0).compareTo(a.rssi ?? 0));
+    for (var i = 0; i < sorted.length; i++) {
+      final frac = sorted.length == 1 ? 0.5 : i / (sorted.length - 1);
+      final angle = startAngle + (endAngle - startAngle) * frac;
+      final rssi = (sorted[i].rssi ?? 50).clamp(0, 100);
+      final rssiDist = ((100 - rssi) / 100).clamp(0.0, 1.0);
+      final r = minR + rssiDist * (maxR - minR) * 0.85;
+      _nodes.add(_mkClient(sorted[i], _Kind.wireless, color, angle, r));
+    }
+  }
+
+  // ───── Physics step ────────────────────────────────────────────────────
+
+  void _step(double dt) {
+    final router = _nodes.first;
+    // Angular spring + radial spring to the ideal slot. Not applied to
+    // router (fixed), nor to pinned/anchored nodes.
+    for (var i = 1; i < _nodes.length; i++) {
+      final n = _nodes[i];
+      if (n.pinned) continue;
+      final delta = n.pos - router.pos;
+      final double dist = delta.distance.clamp(0.1, 10000.0).toDouble();
+      final angle = math.atan2(delta.dy, delta.dx);
+
+      // Radial correction toward targetDist. delta/dist is the
+      // outward unit vector; force points outward when node is too
+      // close, inward when too far.
+      final outward = delta / dist;
+      final radialErr = n.targetDist - dist;
+      final radialForce = outward * radialErr * 8.0;
+
+      // Angular correction toward targetAngle; anchored nodes keep
+      // their current angle instead.
+      final tgtAngle = n.anchored ? angle : n.targetAngle;
+      final angleErr = _wrapAngle(tgtAngle - angle);
+      final tangent = Offset(-delta.dy / dist, delta.dx / dist);
+      final angularForce = tangent * angleErr * dist * 3.0;
+
+      // Pairwise repulsion vs every other node — wider collision
+      // bubble + stronger push, so icons never touch.
+      Offset repel = Offset.zero;
+      for (var j = 0; j < _nodes.length; j++) {
+        if (i == j) continue;
+        final o = _nodes[j];
+        final dd = n.pos - o.pos;
+        final d2 = dd.distanceSquared;
+        final minD = (n.radius + o.radius) * 1.45;
+        if (d2 < minD * minD && d2 > 0.01) {
+          final d = math.sqrt(d2);
+          final overlap = (minD - d);
+          repel += (dd / d) * overlap * 80.0;
+        }
+      }
+
+      final force = radialForce + angularForce + repel;
+      n.vel = (n.vel + force * dt) * 0.72; // damping
+      // Cap per-tick travel so settle doesn't overshoot on first ticks.
+      var step = n.vel * dt;
+      final maxStep = n.radius * 1.5;
+      if (step.distance > maxStep) {
+        step = step / step.distance * maxStep;
+      }
+      n.pos += step;
+    }
+    // Pinned node follows its pos exactly; zero velocity so it does
+    // not jitter when neighbours push into it.
+    for (final n in _nodes) {
+      if (n.pinned) n.vel = Offset.zero;
+    }
+  }
+
+  static double _wrapAngle(double a) {
+    while (a > math.pi) a -= 2 * math.pi;
+    while (a < -math.pi) a += 2 * math.pi;
+    return a;
+  }
+
+  // ───── Gestures ────────────────────────────────────────────────────────
+
+  Offset _screenToWorld(Offset s) => (s - _pan) / _zoom;
+
+  _Node? _hitTest(Offset w) {
+    for (final n in _nodes.reversed) {
+      final r = n.radius * 1.4;
+      if ((n.pos - w).distanceSquared < r * r) return n;
     }
     return null;
   }
 
-  Offset _screenToWorld(Offset screen) =>
-      (screen - widget.pan) / widget.zoom;
+  void _onScaleStart(ScaleStartDetails d) {
+    _startZoom = _zoom;
+    _startPan = _pan;
+    _startFocal = d.localFocalPoint;
+    _pinching = false;
+    final hit = _hitTest(_screenToWorld(d.localFocalPoint));
+    if (hit != null && hit.kind != _Kind.router) {
+      _dragNode = hit;
+      hit.pinned = true;
+    } else {
+      _dragNode = null;
+    }
+  }
+
+  void _onScaleUpdate(ScaleUpdateDetails d) {
+    if (d.pointerCount >= 2) {
+      _pinching = true;
+      if (_dragNode != null) {
+        _dragNode!.pinned = false;
+        _dragNode = null;
+      }
+      final newZoom = (_startZoom * d.scale).clamp(0.6, 2.2);
+      final focalWorld = (_startFocal - _startPan) / _startZoom;
+      final newPan = d.localFocalPoint - focalWorld * newZoom;
+      setState(() {
+        _zoom = newZoom;
+        _pan = newPan;
+      });
+      return;
+    }
+    if (_pinching) return;
+    if (_dragNode != null) {
+      _dragNode!.pos = _screenToWorld(d.localFocalPoint);
+    } else {
+      setState(() =>
+          _pan = _startPan + (d.localFocalPoint - _startFocal));
+    }
+  }
+
+  void _onScaleEnd(ScaleEndDetails _) {
+    if (_dragNode != null) {
+      _dragNode!.pinned = false;
+      _dragNode = null;
+    }
+    _pinching = false;
+  }
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (d) {
-        final hit = _hitTest(_screenToWorld(d.localPosition));
-        if (hit != null) widget.onTapNode(hit);
-      },
-      onScaleStart: (d) {
-        _startZoom = widget.zoom;
-        _startPan = widget.pan;
-        _startFocal = d.localFocalPoint;
-        _pinching = false;
-        final world = _screenToWorld(d.localFocalPoint);
-        final hit = _hitTest(world);
-        if (hit != null &&
-            hit.kind != _Kind.router &&
-            !hit.wired) {
-          _dragNode = hit;
-          final router = widget.nodes
-              .firstWhere((n) => n.kind == _Kind.router);
-          _routerPos = widget.pinned[router.id] ?? router.pos;
-          _dragRadius = (hit.pos - _routerPos).distance;
-        } else {
-          _dragNode = null;
-        }
-      },
-      onScaleUpdate: (d) {
-        // Pinch: two-finger gesture. Flutter marks it by pointerCount>1
-        // or by scale drifting away from 1.0; use pointerCount so we
-        // never confuse a long drag with a pinch.
-        if (d.pointerCount >= 2) {
-          _pinching = true;
-          _dragNode = null;
-          final newZoom = (_startZoom * d.scale).clamp(0.7, 2.0);
-          final focalWorld = (_startFocal - _startPan) / _startZoom;
-          final newPan = d.localFocalPoint - focalWorld * newZoom;
-          widget.onZoomPan(newZoom, newPan);
-          return;
-        }
-        if (_pinching) return; // ignore spurious updates post-pinch
-        if (_dragNode != null) {
-          // Orbit drag: angle follows finger, radius stays constant,
-          // so the node keeps its "signal distance" from the router.
-          final world = _screenToWorld(d.localFocalPoint);
-          final delta = world - _routerPos;
-          final dist = delta.distance;
-          if (dist < 1) return;
-          final orbit = _routerPos + delta / dist * _dragRadius;
-          widget.onPin(_dragNode!.id, orbit);
-        } else {
-          // Pan the canvas.
-          widget.onZoomPan(
-              _startZoom, _startPan + (d.localFocalPoint - _startFocal));
-        }
-      },
-      onScaleEnd: (_) {
-        _dragNode = null;
-        _pinching = false;
-      },
-      child: CustomPaint(
-        size: Size.infinite,
-        painter: _MeshPainter(
-          nodes: widget.nodes,
-          pinned: widget.pinned,
-          zoom: widget.zoom,
-          pan: widget.pan,
-          phase: _phase,
+    return LayoutBuilder(builder: (ctx, box) {
+      final newSize = Size(box.maxWidth, box.maxHeight);
+      if (newSize != _size) {
+        _size = newSize;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _rebuildNodes();
+          setState(() {});
+        });
+      }
+      return GestureDetector(
+        onTapDown: (d) {
+          final hit = _hitTest(_screenToWorld(d.localPosition));
+          if (hit != null) widget.onTapNode(hit);
+        },
+        onLongPressStart: (d) {
+          final hit = _hitTest(_screenToWorld(d.localPosition));
+          if (hit != null && hit.kind != _Kind.router) {
+            setState(() => hit.anchored = !hit.anchored);
+          }
+        },
+        onScaleStart: _onScaleStart,
+        onScaleUpdate: _onScaleUpdate,
+        onScaleEnd: _onScaleEnd,
+        child: CustomPaint(
+          size: Size.infinite,
+          painter: _MeshPainter(
+            nodes: _nodes,
+            router: _nodes.isNotEmpty ? _nodes.first : null,
+            zoom: _zoom,
+            pan: _pan,
+            phase: _phase,
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
 }
+
+// ───── Painter ─────────────────────────────────────────────────────────────
 
 class _MeshPainter extends CustomPainter {
   _MeshPainter({
     required this.nodes,
-    required this.pinned,
+    required this.router,
     required this.zoom,
     required this.pan,
     required this.phase,
   });
-  final List<_LaidNode> nodes;
-  final Map<String, Offset> pinned;
+  final List<_Node> nodes;
+  final _Node? router;
   final double zoom;
   final Offset pan;
   final double phase;
 
-  Offset _p(Offset world) => world * zoom + pan;
+  Offset _p(Offset w) => w * zoom + pan;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final router = nodes.firstWhere((n) => n.kind == _Kind.router);
-    final rpos = pinned[router.id] ?? router.pos;
+    if (router == null) return;
+    final rpos = _p(router!.pos);
 
-    // Subtle concentric rings for scale
-    final ringPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = Colors.black12;
-    for (final r in [0.15, 0.3, 0.45]) {
-      canvas.drawCircle(_p(rpos),
-          math.min(size.width, size.height) * r * zoom, ringPaint);
+    // Signal rings around router: concentric gradients that hint at
+    // how strong signal is at that distance. Teal at the inside,
+    // amber mid, red far.
+    final ringColors = [
+      const Color(0xFF14B8A6).withValues(alpha: 0.12),
+      const Color(0xFFF59E0B).withValues(alpha: 0.10),
+      const Color(0xFFEF4444).withValues(alpha: 0.08),
+    ];
+    final minSide = math.min(size.width, size.height);
+    for (var i = 0; i < 3; i++) {
+      canvas.drawCircle(
+        rpos,
+        minSide * (0.18 + i * 0.12) * zoom,
+        Paint()..color = ringColors[i],
+      );
     }
 
-    // Edges
-    for (final n in nodes) {
-      if (n.kind == _Kind.router) continue;
-      final a = _p(rpos);
-      final b = _p(pinned[n.id] ?? n.pos);
+    // Edges to router (and wired straight line / wireless dashed).
+    for (var i = 1; i < nodes.length; i++) {
+      final n = nodes[i];
+      final a = rpos;
+      final b = _p(n.pos);
       final rssi = (n.rssi ?? 80).clamp(0, 100);
       final edgeColor = Color.lerp(
         const Color(0xFFEF4444),
@@ -547,10 +614,11 @@ class _MeshPainter extends CustomPainter {
             ? const Color(0xFF475569)
             : (n.is5G ? const Color(0xFF14B8A6) : const Color(0xFFF59E0B)),
         rssi / 100,
-      )!;
+      )!
+          .withValues(alpha: 0.55);
       final paint = Paint()
-        ..color = edgeColor.withValues(alpha: 0.6)
-        ..strokeWidth = n.kind == _Kind.extender ? 2.5 : 1.2;
+        ..color = edgeColor
+        ..strokeWidth = n.kind == _Kind.extender ? 2.5 : 1.3;
       if (n.wired || n.kind == _Kind.extender) {
         canvas.drawLine(a, b, paint);
       } else {
@@ -559,62 +627,208 @@ class _MeshPainter extends CustomPainter {
       }
     }
 
-    // Nodes
+    // Nodes.
     for (final n in nodes) {
-      final pos = _p(pinned[n.id] ?? n.pos);
-      if (n.kind == _Kind.router) {
-        final glow = Paint()
-          ..color = n.color.withValues(alpha: 0.18)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
-        canvas.drawCircle(pos, n.radius * 1.4 * zoom, glow);
-      }
-      canvas.drawCircle(pos, n.radius * zoom,
-          Paint()..color = n.color);
-      if (n.kind == _Kind.router || n.kind == _Kind.extender) {
-        canvas.drawCircle(pos, n.radius * zoom,
-            Paint()
-              ..color = Colors.white
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 2);
-      }
-
-      // Labels
-      // Hide label if it's "noisy": raw IP, star-name, or weak signal
-      // without a human name. Keeps the canvas from being unreadable.
-      final showLabel = n.kind == _Kind.router ||
-          n.kind == _Kind.extender ||
-          (n.label != '*' &&
-              n.label.isNotEmpty &&
-              !_isIp(n.label) &&
-              ((n.rssi ?? 100) >= 40 || zoom >= 1.2));
-      if (showLabel) {
-        final tp = TextPainter(
-          text: TextSpan(
-            text: n.label,
-            style: TextStyle(
-              color: Colors.black87,
-              fontSize: n.kind == _Kind.router
-                  ? 13
-                  : n.kind == _Kind.extender
-                      ? 12
-                      : 10,
-              fontWeight: n.kind == _Kind.router
-                  ? FontWeight.w600
-                  : FontWeight.normal,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-          maxLines: 1,
-          ellipsis: '…',
-        )..layout(maxWidth: 110);
-        tp.paint(
-            canvas, pos + Offset(-tp.width / 2, n.radius * zoom + 2));
-      }
+      _paintNode(canvas, n);
     }
   }
 
-  bool _isIp(String s) =>
-      RegExp(r'^\d+\.\d+\.\d+\.\d+$').hasMatch(s);
+  void _paintNode(Canvas canvas, _Node n) {
+    final pos = _p(n.pos);
+    final r = n.radius * zoom;
+
+    if (n.kind == _Kind.router) {
+      _paintRouter(canvas, pos, r, n.label);
+      return;
+    }
+    if (n.kind == _Kind.extender) {
+      _paintExtender(canvas, pos, r, n.label);
+      return;
+    }
+
+    // Client: a soft-shadowed badge with an icon letter + a radius
+    // scaled chip for RSSI.
+    canvas.drawCircle(
+      pos,
+      r + 2,
+      Paint()..color = Colors.black.withValues(alpha: 0.08),
+    );
+    canvas.drawCircle(pos, r, Paint()..color = n.color);
+    canvas.drawCircle(
+      pos,
+      r,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+
+    // Glyph in the center: first letter of vendor (or kind letter).
+    final glyph = _glyphFor(n);
+    final tp = TextPainter(
+      text: TextSpan(
+          text: glyph,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: r * 0.75,
+            fontWeight: FontWeight.w700,
+          )),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
+
+    // Anchor pin for user-locked nodes.
+    if (n.anchored) {
+      canvas.drawCircle(
+        pos + Offset(r * 0.7, -r * 0.7),
+        r * 0.25,
+        Paint()..color = const Color(0xFFF59E0B),
+      );
+    }
+
+    // Label below (only when zoomed in or named).
+    final showLabel = (n.label != '*' && n.label.isNotEmpty) &&
+        ((n.rssi ?? 100) >= 40 || zoom >= 1.1);
+    if (showLabel) {
+      final lp = TextPainter(
+        text: TextSpan(
+            text: n.label,
+            style: TextStyle(
+              color: Colors.black87,
+              fontSize: 10 * zoom.clamp(0.85, 1.4),
+              fontWeight: FontWeight.w500,
+            )),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: 100 * zoom);
+      // White back-shadow so labels stay legible over edges.
+      final bg = Paint()..color = Colors.white.withValues(alpha: 0.75);
+      final rect = Rect.fromCenter(
+        center: pos + Offset(0, r + 10),
+        width: lp.width + 6,
+        height: lp.height + 2,
+      );
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, const Radius.circular(4)), bg);
+      lp.paint(canvas, pos + Offset(-lp.width / 2, r + 10 - lp.height / 2));
+    }
+  }
+
+  void _paintRouter(Canvas canvas, Offset pos, double r, String label) {
+    // Stylised WSQ "mesh node": pill with a glowing halo. The real
+    // Multy X / WSQ50 is a tall rounded puck; we approximate it as a
+    // vertical pill with a soft glow and the model name inside.
+    final glow = Paint()
+      ..color = const Color(0xFF6366F1).withValues(alpha: 0.35)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16);
+    canvas.drawCircle(pos, r * 1.6, glow);
+
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: pos, width: r * 1.6, height: r * 2.4),
+      Radius.circular(r * 0.6),
+    );
+    // Body with soft gradient.
+    final grad = Paint()
+      ..shader = LinearGradient(
+        colors: const [Color(0xFF8B96FF), Color(0xFF4F46E5)],
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+      ).createShader(rect.outerRect);
+    canvas.drawRRect(rect, grad);
+    // Indicator dot (like the LED on the real router).
+    canvas.drawCircle(
+      pos + Offset(0, -r * 0.6),
+      r * 0.14,
+      Paint()..color = const Color(0xFF34D399),
+    );
+    // Vent slits on bottom for flavour.
+    final slit = Paint()
+      ..color = Colors.white.withValues(alpha: 0.25)
+      ..strokeWidth = 1.5;
+    for (var i = 0; i < 3; i++) {
+      final y = pos.dy + r * (0.4 + i * 0.18);
+      canvas.drawLine(
+          Offset(pos.dx - r * 0.5, y), Offset(pos.dx + r * 0.5, y), slit);
+    }
+
+    // Model label.
+    final tp = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: r * 0.42,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.5,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
+  }
+
+  void _paintExtender(Canvas canvas, Offset pos, double r, String label) {
+    // Smaller version of the router: short pill, no glow, cool tint.
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: pos, width: r * 1.5, height: r * 2.0),
+      Radius.circular(r * 0.5),
+    );
+    final grad = Paint()
+      ..shader = LinearGradient(
+        colors: const [Color(0xFF93A3FF), Color(0xFF6B78EC)],
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+      ).createShader(rect.outerRect);
+    canvas.drawRRect(rect, grad);
+    canvas.drawCircle(
+      pos + Offset(0, -r * 0.6),
+      r * 0.11,
+      Paint()..color = const Color(0xFF34D399),
+    );
+    final tp = TextPainter(
+      text: TextSpan(
+          text: label,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: r * 0.42,
+            fontWeight: FontWeight.w700,
+          )),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
+  }
+
+  // One-letter glyph for a client badge, picked from OUI vendor or
+  // inferred device kind.
+  String _glyphFor(_Node n) {
+    final oui = lookupMac(n.mac);
+    if (oui.vendor.isNotEmpty) {
+      return oui.vendor[0].toUpperCase();
+    }
+    final kind = inferKindFromName(n.label);
+    switch (kind) {
+      case 'phone':
+        return 'P';
+      case 'laptop':
+        return 'L';
+      case 'tv':
+        return 'T';
+      case 'iot':
+        return 'I';
+      case 'speaker':
+        return 'S';
+      case 'printer':
+        return 'P';
+      case 'camera':
+        return 'C';
+      case 'nas':
+        return 'N';
+      default:
+        return n.label.isNotEmpty ? n.label[0].toUpperCase() : '?';
+    }
+  }
 
   void _dashedLine(Canvas canvas, Offset a, Offset b, Paint paint,
       {required double dashLen, required double gap, double offset = 0}) {
@@ -631,10 +845,5 @@ class _MeshPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _MeshPainter old) =>
-      old.nodes != nodes ||
-      old.zoom != zoom ||
-      old.pan != pan ||
-      old.phase != phase ||
-      old.pinned != pinned;
+  bool shouldRepaint(covariant _MeshPainter old) => true;
 }
