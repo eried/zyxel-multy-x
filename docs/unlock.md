@@ -84,6 +84,17 @@ Tried every operation (`get`, `get-config`, `rpc`), every port variant
 See `tools/probe_softtricks.py` for the full probe. The ACL is enforced
 inside the zapi daemon; HTTP-layer tricks cannot bypass it.
 
+Also tried, 2026-12-12, after harvesting the Zyxel app's real tokens
+from a fresh sign-in in an Android emulator: `Authorization: Bearer
+<SSO authentication_token>`, `Cookie: authentication_token=...;
+cloud_id=...`, `X-Zyxel-Authentication-Token`, `X-Zyxel-Cloud-Id`,
+`X-Zyxel-Xmpp-Account`, `X-Xmpp-Agent: 1`, `User-Agent: zyxel-agent/1.0`,
+`X-Internal-Request: 1 / X-Source: zyxel-ipc`. All returned the same
+`4147`. **Proof the ACL is not header- or token-based** — it allowlists
+the on-device UNIX socket the `xmpp-agent` process speaks over, not any
+network-layer identity. No bearer the user could obtain unlocks local
+HTTP access.
+
 ### E — Default local admin password
 The WSQ50 never asks for one at install; `basic-system-info` reports
 `enable-local-login-in-operation-mode: false` and

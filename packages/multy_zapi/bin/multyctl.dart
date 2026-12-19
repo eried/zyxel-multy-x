@@ -1,17 +1,15 @@
-// multyctl — open-source local CLI for the Zyxel Multy X (WSQ50).
+// multyctl — open-source CLI for the Zyxel Multy X (WSQ50).
 //
-// Replaces Zyxel's dying cloud app for local control.
+// Replaces Zyxel's dying cloud app for both LAN and cloud control.
 //
-// Works today for:
-//   - `info`               (always: unauthenticated basic-system-info)
-//   - every other command  (only on unpaired / factory-reset units; the paired
-//                           ACL returns "access denied" 4147)
+// LAN commands (direct /zapi on 192.168.212.1, work only unpaired):
+//   info, get <module>, modules [filter], probe
 //
-// Usage:
-//   dart run multyctl info [--host 192.168.212.1] [--port 443] [--http]
-//   dart run multyctl get <module>        # e.g. `get wan` or `get networkDevices`
-//   dart run multyctl modules [filter]    # list every known module
-//   dart run multyctl probe               # which modules this router will answer
+// Cloud commands (through Zyxel's XMPP relay, work on paired devices):
+//   cloud-login                 OAuth2 to MyZyxel SSO, saves session
+//   cloud devices               list connected end devices
+//   cloud get <module>          any module over XMPP
+//   cloud whoami                prints the cached session summary
 //
 // Exit codes: 0 ok, 2 user error, 3 router refused (ACL), 4 transport error.
 
@@ -22,12 +20,23 @@ import 'dart:io';
 import 'package:multy_zapi/multy_zapi.dart';
 
 const _defaultHost = '192.168.212.1';
+const _xmppHost = 'xmpp.zyxel.com';
+const _xmppDomain = 'xmpp.zyxel.com';
+const _xmppPort = 443;
 
 Future<int> main(List<String> argv) async {
   final args = _Args.parse(argv);
   if (args.help || args.command == null) {
     _printUsage();
     return args.help ? 0 : 2;
+  }
+
+  // Cloud subcommands don't need a ZapiClient up front.
+  switch (args.command) {
+    case 'cloud-login':
+      return _cmdCloudLogin();
+    case 'cloud':
+      return _cmdCloud(args);
   }
 
   final client = ZapiClient(
@@ -67,6 +76,8 @@ String _explainCode(String code) => switch (code) {
       _ => 'see zapi-catalog.md',
     };
 
+// ─── LAN commands ────────────────────────────────────────────────────────
+
 Future<int> _cmdInfo(ZapiClient c) async {
   final info = await c.getConfig(ZapiModules.basicSystemInfo);
   stdout.writeln(const JsonEncoder.withIndent('  ').convert(info));
@@ -90,7 +101,8 @@ Future<int> _cmdGet(ZapiClient c, List<String> pos) async {
 
 int _cmdModules(List<String> pos) {
   final q = pos.isEmpty ? '' : pos.first.toLowerCase();
-  final all = ZapiModule.all.values.toList()..sort((a, b) => a.id.compareTo(b.id));
+  final all = ZapiModule.all.values.toList()
+    ..sort((a, b) => a.id.compareTo(b.id));
   for (final m in all) {
     if (q.isNotEmpty &&
         !m.id.toLowerCase().contains(q) &&
@@ -102,14 +114,14 @@ int _cmdModules(List<String> pos) {
 }
 
 Future<int> _cmdProbe(ZapiClient c) async {
-  // Walks every module with get-config, prints per-module result code.
-  // Safe: get-config is read-only; empty filter never modifies anything.
-  final all = ZapiModule.all.values.toList()..sort((a, b) => a.id.compareTo(b.id));
+  final all = ZapiModule.all.values.toList()
+    ..sort((a, b) => a.id.compareTo(b.id));
   var ok = 0;
   for (final m in all) {
     try {
       final data = await c.getConfig(m);
-      stdout.writeln('ok     ${m.id.padRight(42)}  ${data.isEmpty ? '(empty)' : '${data.length} field(s)'}');
+      stdout.writeln(
+          'ok     ${m.id.padRight(42)}  ${data.isEmpty ? '(empty)' : '${data.length} field(s)'}');
       ok++;
     } on ZapiError catch (e) {
       stdout.writeln('${e.code.padRight(6)} ${m.id}');
@@ -122,28 +134,183 @@ Future<int> _cmdProbe(ZapiClient c) async {
   return 0;
 }
 
-void _printUsage() {
-  stdout.writeln('''multyctl — local control for Zyxel Multy X (WSQ50)
+// ─── Cloud commands ──────────────────────────────────────────────────────
 
-Usage:
-  multyctl info [--host H] [--port P] [--http]
+Future<int> _cmdCloudLogin() async {
+  final auth = ZyxelCloudAuth();
+  final url = auth.authorizeUrl();
+  stdout.writeln('Open this URL in a browser and sign in with your MyZyxel account:');
+  stdout.writeln('');
+  stdout.writeln('  $url');
+  stdout.writeln('');
+  stdout.writeln('After signing in, the browser will try to open a');
+  stdout.writeln('"multyauth://callback.rb?code=..." URL and fail — that is');
+  stdout.writeln('expected. Copy the WHOLE address bar URL and paste it here.');
+  stdout.writeln('');
+  stdout.write('Paste redirected URL (or just the code=... value): ');
+  final line = stdin.readLineSync()?.trim() ?? '';
+  if (line.isEmpty) {
+    stderr.writeln('aborted.');
+    return 2;
+  }
+  final code = _extractCode(line);
+  if (code == null) {
+    stderr.writeln('could not find ?code=... in that URL.');
+    return 2;
+  }
+
+  stdout.writeln('exchanging code for tokens…');
+  final tokens = await auth.exchangeCode(code);
+  final uuid = ZyxelCloudAuth.randomUuid();
+  stdout.writeln('fetching account info…');
+  final info = await auth.fetchAccountInfo(
+      accessToken: tokens.accessToken, uuid: uuid);
+
+  final session = CloudSession(
+      tokens: tokens, uuid: uuid, account: info, savedAt: DateTime.now());
+  await session.save();
+  final f = CloudSession.defaultFile();
+  stdout.writeln('');
+  stdout.writeln('Signed in as ${info.email} (cloud_id=${info.cloudId}).');
+  stdout.writeln('Session saved to: ${f.path}');
+  stdout.writeln('XMPP JID: ${info.xmppJid}');
+  stdout.writeln('Try:  multyctl cloud devices');
+  auth.close();
+  return 0;
+}
+
+String? _extractCode(String s) {
+  final uri = Uri.tryParse(s);
+  if (uri != null) {
+    final c = uri.queryParameters['code'];
+    if (c != null && c.isNotEmpty) return c;
+  }
+  final m = RegExp(r'code=([^&\s]+)').firstMatch(s);
+  return m?.group(1);
+}
+
+Future<int> _cmdCloud(_Args args) async {
+  final sub = args.positional.isEmpty ? '' : args.positional.first;
+  final rest = args.positional.length > 1
+      ? args.positional.sublist(1)
+      : const <String>[];
+
+  final session = await CloudSession.load();
+  if (session == null) {
+    stderr.writeln(
+        'no cloud session. Run:  multyctl cloud-login');
+    return 2;
+  }
+
+  switch (sub) {
+    case 'whoami':
+      stdout.writeln(const JsonEncoder.withIndent('  ').convert({
+        'email': session.account.email,
+        'cloud_id': session.account.cloudId,
+        'xmpp_jid': session.account.xmppJid,
+        'token_expires_at': session.tokens.expiresAt.toIso8601String(),
+        'saved_at': session.savedAt.toIso8601String(),
+      }));
+      return 0;
+
+    case 'devices':
+      return _runCloudGet(session, args, ZapiModules.networkDevices);
+
+    case 'get':
+      if (rest.isEmpty) {
+        stderr.writeln('usage: multyctl cloud get <module>');
+        return 2;
+      }
+      final mod = ZapiModule.all[rest.first];
+      if (mod == null) {
+        stderr.writeln('unknown module: ${rest.first}');
+        return 2;
+      }
+      return _runCloudGet(session, args, mod);
+
+    default:
+      stderr.writeln(
+          'cloud subcommands: whoami, devices, get <module>');
+      return 2;
+  }
+}
+
+Future<int> _runCloudGet(
+    CloudSession session, _Args args, ZapiModule module) async {
+  // 1. Refresh tokens if needed.
+  final auth = ZyxelCloudAuth();
+  try {
+    await session.ensureFresh(auth);
+  } catch (e) {
+    stderr.writeln('refresh failed: $e');
+    return 4;
+  }
+  auth.close();
+
+  // 2. Which router? For MVP, take the first cached router from the XMPP JID
+  // the user already knows. Caller can override with --router-jid.
+  final routerJid = args.routerJid;
+  if (routerJid == null || routerJid.isEmpty) {
+    stderr.writeln(
+        'router JID not set. Pass --router-jid <bare_jid>@xmpp.zyxel.com');
+    stderr.writeln(
+        '(you can find it in the Zyxel app logs or in docs — looks like');
+    stderr.writeln(' "d<mac-hex>-<serial>@xmpp.zyxel.com")');
+    return 2;
+  }
+
+  final transport = XmppZapiTransport(
+    host: _xmppHost,
+    port: _xmppPort,
+    domain: _xmppDomain,
+    username: session.account.xmppJid.split('@').first,
+    password: session.account.xmppPassword,
+    routerJid: routerJid,
+    authenticationToken: session.account.authenticationToken,
+    cloudId: session.account.cloudId,
+    verboseLog: args.verbose,
+  );
+  final client = ZapiClient.withTransport(transport);
+  try {
+    final data = await client.getConfig(module);
+    stdout.writeln(const JsonEncoder.withIndent('  ').convert(data));
+    return 0;
+  } on ZapiError catch (e) {
+    stderr.writeln('router refused: ${_explainCode(e.code)} (${e.code})');
+    if (args.verbose) stderr.writeln(jsonEncode(e.rawReply));
+    return 3;
+  } on ZapiTransportError catch (e) {
+    stderr.writeln('transport: ${e.message}');
+    return 4;
+  } finally {
+    await client.close();
+  }
+}
+
+// ─── CLI framework ───────────────────────────────────────────────────────
+
+void _printUsage() {
+  stdout.writeln('''multyctl — open-source control for Zyxel Multy X (WSQ50)
+
+LAN (works only on unpaired units):
+  multyctl info
   multyctl get <module-id>
   multyctl modules [filter]
   multyctl probe
-  multyctl --help
 
-Options (global):
-  --host <ip>       default: $_defaultHost
-  --port <n>        default: 443 (or 80 with --http)
+Cloud (works on paired units while Zyxel servers are up):
+  multyctl cloud-login
+  multyctl cloud whoami
+  multyctl cloud devices       --router-jid <jid>@xmpp.zyxel.com
+  multyctl cloud get <module>  --router-jid <jid>@xmpp.zyxel.com
+
+Global options:
+  --host <ip>       LAN host (default: $_defaultHost)
+  --port <n>        LAN port (default: 443 / 80 with --http)
   --http            use http:// instead of https://
   --timeout <s>     default: 20
-  -v, --verbose     dump raw replies on errors
-
-Examples:
-  multyctl info                     # works on every WSQ50 (no auth)
-  multyctl modules wifi             # list wifi-related modules
-  multyctl get wan                  # only on an unpaired unit
-  multyctl probe --verbose          # inventory what this unit will answer''');
+  --router-jid <j>  target router (cloud mode)
+  -v, --verbose     dump raw replies / XMPP traffic''');
 }
 
 class _Args {
@@ -156,6 +323,7 @@ class _Args {
     required this.timeout,
     required this.verbose,
     required this.help,
+    required this.routerJid,
   });
 
   final String? command;
@@ -166,6 +334,7 @@ class _Args {
   final int timeout;
   final bool verbose;
   final bool help;
+  final String? routerJid;
 
   static _Args parse(List<String> argv) {
     String? command;
@@ -176,6 +345,7 @@ class _Args {
     int timeout = 20;
     bool verbose = false;
     bool help = false;
+    String? routerJid;
     for (var i = 0; i < argv.length; i++) {
       final a = argv[i];
       if (a == '--help' || a == '-h') {
@@ -188,6 +358,8 @@ class _Args {
         http = true;
       } else if (a == '--timeout' && i + 1 < argv.length) {
         timeout = int.parse(argv[++i]);
+      } else if (a == '--router-jid' && i + 1 < argv.length) {
+        routerJid = argv[++i];
       } else if (a == '--verbose' || a == '-v') {
         verbose = true;
       } else if (a.startsWith('-')) {
@@ -208,6 +380,7 @@ class _Args {
       timeout: timeout,
       verbose: verbose,
       help: help,
+      routerJid: routerJid,
     );
   }
 }

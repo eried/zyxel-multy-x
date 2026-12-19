@@ -10,4 +10,9 @@ library multy_zapi;
 
 export 'src/catalog.dart';
 export 'src/client.dart';
+export 'src/cloud_auth.dart';
+export 'src/cloud_session.dart';
 export 'src/errors.dart';
+export 'src/http_transport.dart';
+export 'src/transport.dart';
+export 'src/xmpp_transport.dart';

@@ -1,48 +1,27 @@
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-
 import 'catalog.dart';
 import 'errors.dart';
+import 'http_transport.dart';
+import 'transport.dart';
 
-/// NETCONF-over-JSON client for a Zyxel Multy X (WSQ50) router on the LAN.
+/// High-level client for a Zyxel Multy X site.
 ///
-/// Usage:
-///   final client = ZapiClient('192.168.212.1');
-///   final info = await client.getConfig(ZapiModule.basicSystemInfo);
-///   await client.close();
+/// Wraps a [ZapiTransport] — either direct HTTPS to the router on the LAN or
+/// Zyxel's XMPP cloud relay. Same NETCONF-over-JSON wire format either way,
+/// so callers don't care.
 class ZapiClient {
-  ZapiClient(
-    this.host, {
-    this.port = 443,
-    this.useHttps = true,
-    Duration timeout = const Duration(seconds: 20),
-    HttpClient? httpClient,
-  })  : _timeout = timeout,
-        _http = httpClient ?? _defaultClient();
+  /// Convenience: build a client that talks to the router's `/zapi` endpoint
+  /// over HTTPS. Shorthand kept to preserve `ZapiClient('192.168.212.1')`.
+  factory ZapiClient(String host,
+          {int port = 443,
+          bool useHttps = true,
+          Duration timeout = const Duration(seconds: 20)}) =>
+      ZapiClient.withTransport(HttpZapiTransport(host,
+          port: port, useHttps: useHttps, timeout: timeout));
 
-  /// Hostname or IP of the router. `192.168.212.1` is the WSQ50 default LAN IP.
-  final String host;
-  final int port;
-  final bool useHttps;
-  final Duration _timeout;
-  final HttpClient _http;
+  ZapiClient.withTransport(this.transport);
+
+  final ZapiTransport transport;
   int _messageId = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-
-  /// Build an [HttpClient] that trusts the router's self-signed certificate.
-  /// In production, pin the router's cert fingerprint via `httpClient`.
-  static HttpClient _defaultClient() {
-    final c = HttpClient();
-    c.badCertificateCallback = (cert, host, port) => true;
-    return c;
-  }
-
-  Uri get _endpoint => Uri(
-        scheme: useHttps ? 'https' : 'http',
-        host: host,
-        port: port,
-        path: '/zapi',
-      );
 
   int _nextMsgId() => ++_messageId;
 
@@ -77,32 +56,10 @@ class ZapiClient {
   Future<Map<String, dynamic>> send(Map<String, dynamic> body) => _send(body);
 
   Future<Map<String, dynamic>> _send(Map<String, dynamic> body) async {
-    HttpClientRequest req;
-    try {
-      req = await _http.postUrl(_endpoint).timeout(_timeout);
-    } on TimeoutException catch (e) {
-      throw ZapiTransportError('connect timeout', e);
-    } on SocketException catch (e) {
-      throw ZapiTransportError('connect failed', e);
-    }
-    req.headers.contentType = ContentType.json;
-    req.headers.set('Connection', 'keep-alive');
-    req.headers.set('Cache-Control', 'no-cache');
-    final payload = utf8.encode(jsonEncode(body));
-    req.contentLength = payload.length; // the router (lighttpd) requires it
-    req.add(payload);
-    final resp = await req.close().timeout(_timeout);
-    final text = await resp.transform(utf8.decoder).join();
-    final Map<String, dynamic> parsed;
-    try {
-      parsed = jsonDecode(text) as Map<String, dynamic>;
-    } catch (e) {
-      throw ZapiTransportError(
-          'response was not JSON (http ${resp.statusCode})', e);
-    }
+    final parsed = await transport.send(body);
     final rpcReply = parsed['rpc-reply'];
     if (rpcReply is Map && rpcReply['rpc-error'] != null) {
-      throw ZapiError.fromReply(parsed, httpStatus: resp.statusCode);
+      throw ZapiError.fromReply(parsed);
     }
     return parsed;
   }
@@ -116,7 +73,5 @@ class ZapiClient {
     return const {};
   }
 
-  Future<void> close() async {
-    _http.close(force: true);
-  }
+  Future<void> close() => transport.close();
 }
