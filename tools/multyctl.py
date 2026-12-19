@@ -447,6 +447,7 @@ def cmd_cloud_get(argv: list[str], router_jid: str, verbose: bool) -> int:
 
 
 def cmd_cloud_devices(argv: list[str], router_jid: str, verbose: bool) -> int:
+    as_json = "--json" in argv
     catalog = load_catalog()
     mod = catalog.get("network-devices")
     if not mod:
@@ -454,7 +455,72 @@ def cmd_cloud_devices(argv: list[str], router_jid: str, verbose: bool) -> int:
         return 2
     # Force get-config kind — the router returns a cleaner shape than the rpc variant.
     mod = {**mod, "kind": "config"}
-    return _cmd_cloud_get_module(router_jid, mod, verbose=verbose)
+    if as_json:
+        return _cmd_cloud_get_module(router_jid, mod, verbose=verbose)
+
+    # Pretty table path: fetch, parse, format.
+    session = load_session()
+    body = build_zapi_body(mod["root"], mod["namespace"], mod["kind"])
+    sock = open_xmpp(session, verbose=verbose)
+    auth = session["account"]["authentication_token"]
+    cloud = session["account"]["id"]
+    try:
+        reply = send_zapi(sock, router_jid, auth, cloud, body)
+    finally:
+        try:
+            sock.sendall(b"</stream:stream>")
+            sock.close()
+        except Exception:
+            pass
+    try:
+        devices = reply["rpc-reply"]["data"][0]["network-devices"]["device"]
+    except (KeyError, IndexError, TypeError):
+        print(json.dumps(reply, indent=2))
+        return 3
+    _print_device_table(devices)
+    return 0
+
+
+def _print_device_table(devices: list[dict]) -> None:
+    def radio(d: dict) -> str:
+        if d.get("connection-type") == "ethernet":
+            return "eth"
+        w = d.get("wifi-status") or {}
+        r = w.get("radio") or ""
+        rssi = w.get("rssi")
+        return f"{r:>5s}/{rssi}" if r else ""
+
+    def dtype(d: dict) -> str:
+        t = d.get("device-type", "")
+        if d.get("guest"):
+            t += "*"
+        return t
+
+    rows = []
+    for d in devices:
+        rows.append(
+            (
+                "up" if d.get("alive-status") else "--",
+                d.get("device-type", "")[:10],
+                d.get("ipv4-address", ""),
+                d.get("id", ""),
+                radio(d),
+                d.get("device-name") or d.get("host-name") or "",
+            )
+        )
+    rows.sort(key=lambda r: (r[0] != "up", r[1], r[2]))
+    # Alive + guest totals
+    alive = sum(1 for d in devices if d.get("alive-status"))
+    header = ("st", "type", "ipv4", "mac", "radio", "name")
+    widths = [
+        max(len(str(x)) for x in col) for col in zip(header, *rows)
+    ]
+    fmt = "  ".join(f"{{:<{w}}}" for w in widths)
+    print(fmt.format(*header))
+    print(fmt.format(*("-" * w for w in widths)))
+    for r in rows:
+        print(fmt.format(*r))
+    print(f"\n{alive}/{len(devices)} devices online.")
 
 
 # ─── argv ──────────────────────────────────────────────────────────────────────
