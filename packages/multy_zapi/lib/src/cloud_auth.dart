@@ -18,6 +18,7 @@ class ZyxelCloudAuth {
   final http.Client _http;
 
   static const String ssoBase = 'https://mycloud-sso.zyxel.com';
+  static const String deviceListBase = 'https://api-mycloud.zyxel.com';
   static const String clientId =
       '378d32da0c5d28be004a0c76cd33654413a282a2544d4ef2ea49c73c3335e338';
   static const String clientSecret =
@@ -73,6 +74,37 @@ class ZyxelCloudAuth {
     }
     return CloudAccountInfo.fromJson(
         jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  /// Fetch the list of routers (Multy pucks) paired with this cloud account.
+  /// Backs the "pick your router" screen in the add-router flow: no more
+  /// asking the user to dig a JID out of adb logcat.
+  Future<List<PairedDevice>> fetchPairedDevices({
+    required String authenticationToken,
+    required String cloudId,
+  }) async {
+    final r = await _http.get(Uri.parse('$deviceListBase/resource/1/device_list')
+        .replace(queryParameters: {
+      'authentication_token': authenticationToken,
+      'cloud_id': cloudId,
+    }));
+    if (r.statusCode != 200) {
+      throw CloudAuthError(
+          'device_list failed: HTTP ${r.statusCode}: ${r.body}', r.statusCode);
+    }
+    final decoded = jsonDecode(r.body);
+    // Response: either a dict keyed by device id -> info, or a list of infos.
+    final entries = <Map<String, dynamic>>[];
+    if (decoded is Map) {
+      for (final v in decoded.values) {
+        if (v is Map) entries.add(v.cast<String, dynamic>());
+      }
+    } else if (decoded is List) {
+      for (final v in decoded) {
+        if (v is Map) entries.add(v.cast<String, dynamic>());
+      }
+    }
+    return [for (final e in entries) PairedDevice.fromJson(e)];
   }
 
   /// A stable per-install UUID, mimicking the Android `settings.secure
@@ -169,6 +201,54 @@ class CloudAccountInfo {
           .toList(growable: false),
     );
   }
+}
+
+/// One Multy puck paired with the MyZyxel cloud account — populated from
+/// the api-mycloud.zyxel.com device_list endpoint.
+class PairedDevice {
+  PairedDevice({
+    required this.hostName,
+    required this.model,
+    required this.macAddress,
+    required this.xmppAccount,
+    required this.firmwareVersion,
+    required this.wanIp,
+    required this.onlineStatus,
+    required this.isOwner,
+  });
+
+  final String hostName;
+  final String model;
+  final String macAddress;
+  final String xmppAccount;
+  final String firmwareVersion;
+  final String wanIp;
+  final int onlineStatus;
+  final bool isOwner;
+
+  bool get isOnline => onlineStatus != 0;
+
+  /// Prefer the user-set hostname, fall back to model + last 4 of MAC so the
+  /// picker never shows an empty label.
+  String get displayName {
+    if (hostName.isNotEmpty) return hostName;
+    final mac = macAddress.replaceAll(':', '');
+    if (model.isNotEmpty && mac.length >= 4) {
+      return '$model-${mac.substring(mac.length - 4).toUpperCase()}';
+    }
+    return model.isNotEmpty ? model : macAddress;
+  }
+
+  factory PairedDevice.fromJson(Map<String, dynamic> j) => PairedDevice(
+        hostName: j['host_name']?.toString() ?? '',
+        model: j['model']?.toString() ?? '',
+        macAddress: j['mac_address']?.toString() ?? '',
+        xmppAccount: j['xmpp_account']?.toString() ?? '',
+        firmwareVersion: j['firmware_ver']?.toString() ?? '',
+        wanIp: j['wan_ip']?.toString() ?? '',
+        onlineStatus: (j['online_status'] as num?)?.toInt() ?? 0,
+        isOwner: j['is_owner'] == true,
+      );
 }
 
 class CloudAuthError implements Exception {

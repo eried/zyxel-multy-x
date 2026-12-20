@@ -262,42 +262,36 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _promptRouterJid() async {
-    final jid = await showDialog<String>(
+    // Try the cloud-side paired-device list first — the stock app uses
+    // this to populate the router picker. Falls back to a manual JID
+    // field if the cloud call fails or the account has no pucks.
+    List<PairedDevice>? paired;
+    String? listError;
+    final auth = ZyxelCloudAuth();
+    try {
+      paired = await auth.fetchPairedDevices(
+        authenticationToken: widget.session.account.authenticationToken,
+        cloudId: widget.session.account.cloudId,
+      );
+    } catch (e) {
+      listError = e.toString();
+    } finally {
+      auth.close();
+    }
+    if (!mounted) return;
+    final picked = await showModalBottomSheet<String>(
       context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          title: const Text('Router JID'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                  'Looks like `xxxx-S<serial>@xmpp.zyxel.com`. Find it in the official app or check adb logs from a paired device.',
-                  style: TextStyle(fontSize: 12)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _routerCtrl,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  hintText: 'xxxx-S000000000@xmpp.zyxel.com',
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, _routerCtrl.text.trim()),
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => _RouterPickerSheet(
+        paired: paired ?? const [],
+        error: listError,
+        manualCtrl: _routerCtrl,
+      ),
     );
-    if (jid != null && jid.isNotEmpty) {
-      await _saveRouterJid(jid);
-      if (mounted) setState(() => _routerJid = jid);
+    if (picked != null && picked.isNotEmpty) {
+      await _saveRouterJid(picked);
+      if (mounted) setState(() => _routerJid = picked);
     }
   }
 
@@ -350,6 +344,94 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Icon(Icons.devices_other_outlined), selectedIcon: Icon(Icons.devices_other), label: 'Devices'),
           NavigationDestination(icon: Icon(Icons.wifi_outlined), selectedIcon: Icon(Icons.wifi), label: 'WiFi'),
         ],
+      ),
+    );
+  }
+}
+
+// ───── Router picker (paired-device list from cloud) ───────────────────────
+
+class _RouterPickerSheet extends StatelessWidget {
+  const _RouterPickerSheet({
+    required this.paired,
+    required this.error,
+    required this.manualCtrl,
+  });
+  final List<PairedDevice> paired;
+  final String? error;
+  final TextEditingController manualCtrl;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+            left: 16, right: 16, bottom: MediaQuery.of(context).viewInsets.bottom + 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Pick a router',
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            if (paired.isEmpty) ...[
+              Text(
+                error == null
+                    ? 'No routers on your MyZyxel account yet.'
+                    : 'Could not reach the cloud: $error',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+            ] else ...[
+              for (final p in paired)
+                Card(
+                  child: ListTile(
+                    leading: Icon(
+                      Icons.router,
+                      color: p.isOnline
+                          ? Theme.of(context).colorScheme.primary
+                          : Colors.grey,
+                    ),
+                    title: Text(p.displayName),
+                    subtitle: Text(
+                      '${p.model} · ${p.isOnline ? "online" : "offline"}'
+                      '${p.firmwareVersion.isNotEmpty ? " · fw ${p.firmwareVersion}" : ""}',
+                    ),
+                    onTap: p.xmppAccount.isEmpty
+                        ? null
+                        : () => Navigator.pop(context, p.xmppAccount),
+                  ),
+                ),
+              const SizedBox(height: 16),
+            ],
+            Text('Or enter a JID manually',
+                style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 8),
+            TextField(
+              controller: manualCtrl,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                hintText: 'xxxx-S000000000@xmpp.zyxel.com',
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel')),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: () =>
+                      Navigator.pop(context, manualCtrl.text.trim()),
+                  child: const Text('Use JID'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
