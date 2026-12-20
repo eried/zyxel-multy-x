@@ -1,48 +1,55 @@
-// OpenMulty wordmark — matches the chosen icon in the Design Director
-// (classic_cyan ring with thin stroke, OPEN/line/MULTY stacked). Drawn
-// from code so the exact spec is in one place and we can later rasterise
-// it to PNG for the Android/iOS launcher icons.
+// OpenMulty wordmark: a single multicolor ring with OPEN/line/MULTY
+// stacked inside it. No disc behind the ring; on the launcher the
+// adaptive icon's flat background shows through, which matches the
+// stock Multy look (one ring only, no extra circle around it).
 
 import 'package:flutter/material.dart';
 
 class OpenMultyMark extends StatelessWidget {
-  const OpenMultyMark({super.key, this.size = 96, this.ringThin = true});
+  const OpenMultyMark({
+    super.key,
+    this.size = 96,
+    this.ringThin = true,
+    this.foreground,
+  });
   final double size;
   final bool ringThin;
+  // Dark by default (so the exported launcher PNG keeps the same colour
+  // over its light adaptive-icon background). In-app callers should pass
+  // Theme.of(context).colorScheme.onSurface so the text stays readable
+  // in both light and dark modes.
+  final Color? foreground;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _OpenMultyPainter(ringThin: ringThin)),
+      child: CustomPaint(
+        painter: _OpenMultyPainter(
+          ringThin: ringThin,
+          foreground: foreground ?? const Color(0xFF1A1F2E),
+        ),
+      ),
     );
   }
 }
 
 class _OpenMultyPainter extends CustomPainter {
-  _OpenMultyPainter({required this.ringThin});
+  _OpenMultyPainter({required this.ringThin, required this.foreground});
   final bool ringThin;
+  final Color foreground;
 
   static const _ringStart = Color(0xFF67E8F9);
   static const _ringEnd = Color(0xFF3B82F6);
-  static const _fg = Color(0xFF1A1F2E);
 
   @override
   void paint(Canvas canvas, Size size) {
     final s = size.shortestSide;
     final center = Offset(size.width / 2, size.height / 2);
 
-    final discPaint = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.3, -0.4),
-        colors: const [Color(0xFFFFFFFF), Color(0xFFEEF0F6), Color(0xFFD8DDE8)],
-        stops: const [0.0, 0.65, 1.0],
-      ).createShader(Rect.fromCircle(center: center, radius: s / 2));
-    canvas.drawCircle(center, s / 2, discPaint);
-
-    final ringRadius = s * (28 / 68);
-    final ringWidth = ringThin ? s * (2 / 68) : s * (6 / 68);
+    final ringRadius = s * (33 / 68);
+    final ringWidth = ringThin ? s * (4 / 68) : s * (7 / 68);
     final ringRect = Rect.fromCircle(center: center, radius: ringRadius);
     final ringPaint = Paint()
       ..shader = const LinearGradient(
@@ -62,28 +69,27 @@ class _OpenMultyPainter extends CustomPainter {
         colors: [_ringStart, _ringEnd],
       ).createShader(Rect.fromCenter(
         center: center,
-        width: s * (32 / 68),
+        width: s * (38 / 68),
         height: 1,
       ))
-      ..strokeWidth = s * (0.9 / 68)
+      ..strokeWidth = s * (1.1 / 68)
       ..strokeCap = StrokeCap.round;
-    final lineY = center.dy + s * ((34 - 34) / 68);
     canvas.drawLine(
-      Offset(center.dx - s * (16 / 68), lineY),
-      Offset(center.dx + s * (16 / 68), lineY),
+      Offset(center.dx - s * (19 / 68), center.dy),
+      Offset(center.dx + s * (19 / 68), center.dy),
       linePaint,
     );
 
     _drawWord(canvas, "OPEN",
-        center: Offset(center.dx, center.dy + s * ((32 - 34) / 68)),
-        fontSize: s * (8 / 68),
+        center: Offset(center.dx, center.dy - s * (7 / 68)),
+        fontSize: s * (10 / 68),
         weight: FontWeight.w600,
-        targetWidth: s * (36 / 68));
+        targetWidth: s * (44 / 68));
     _drawWord(canvas, "MULTY",
-        center: Offset(center.dx, center.dy + s * ((44 - 34) / 68)),
-        fontSize: s * (14 / 68),
+        center: Offset(center.dx, center.dy + s * (10 / 68)),
+        fontSize: s * (18 / 68),
         weight: FontWeight.w900,
-        targetWidth: s * (36 / 68));
+        targetWidth: s * (44 / 68));
   }
 
   void _drawWord(
@@ -97,7 +103,7 @@ class _OpenMultyPainter extends CustomPainter {
     final span = TextSpan(
       text: text,
       style: TextStyle(
-        color: _fg,
+        color: foreground,
         fontSize: fontSize,
         fontWeight: weight,
         fontFamily: 'Roboto',
@@ -117,5 +123,6 @@ class _OpenMultyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_OpenMultyPainter oldDelegate) =>
-      oldDelegate.ringThin != ringThin;
+      oldDelegate.ringThin != ringThin ||
+      oldDelegate.foreground != foreground;
 }

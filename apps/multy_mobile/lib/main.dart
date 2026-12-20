@@ -235,7 +235,12 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Spacer(),
-              const Center(child: OpenMultyMark(size: 160)),
+              Center(
+                child: OpenMultyMark(
+                  size: 160,
+                  foreground: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
               const SizedBox(height: 18),
               Text('Open-source client for Zyxel Multy',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
