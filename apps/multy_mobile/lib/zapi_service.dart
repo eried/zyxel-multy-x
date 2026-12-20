@@ -289,6 +289,66 @@ extension ZapiFeatures on ZapiService {
         {'enable-firewall': enabled});
   }
 
+  // ─── Firmware upgrade — read side only ────────────────────────────
+  // The read RPCs below are safe to call from any screen. The write
+  // RPCs (on-line-download, on-line-upgrade, on-line-cancel) are
+  // documented in docs/write-flow-wire-shapes.md but intentionally
+  // NOT wired here: an interrupted on-line-upgrade can brick the
+  // router, and OpenMulty does not attempt to replicate the stock
+  // app's resumable download state machine. Catalog entries onLine*
+  // on urn:zyxel:cpe:system:zyxel-system-firmware-upgrade.
+  static const _fwNs =
+      'urn:zyxel:cpe:system:zyxel-system-firmware-upgrade';
+
+  /// Ask the router to poll Zyxel's cloud for a newer build. The
+  /// output carries `new-version`, `release-note` and `has-update`
+  /// on firmware that supports it. Read-only: no download starts.
+  Future<Map<String, dynamic>> checkFirmware() =>
+      rpc('on-line-check', _fwNs);
+
+  /// Progress of an in-flight download started by the stock app or
+  /// a previous session — we never start one ourselves. Output shape
+  /// varies by firmware; the stock app reads `percent` and `state`.
+  Future<Map<String, dynamic>> firmwareDownloadStatus() =>
+      rpc('on-line-download-status', _fwNs);
+
+  // ─── MAC filter (persistent list under firewall) ───────────────────
+  // Not wired into any UI yet; see the Parental Control editor
+  // scaffolding for how the rules table will consume this. Wire shape
+  // lifted from StructFirewall's mac-filter sub-object — a live read
+  // on hardware will confirm the exact nested structure. The ad-hoc
+  // one-off `block` RPC above is a separate, time-bound mechanism.
+  static const _fwNsIpv4 =
+      'urn:zyxel:cpe:applications:zyxel-applications-ipv4-firewall';
+
+  /// Read the persistent MAC-filter list. Returns the raw sub-object
+  /// (enabled + rule[]) rather than a typed class because the exact
+  /// nested shape is still a guess until we confirm it on a live
+  /// router. Callers map it to typed rules once the shape is pinned.
+  Future<Map<String, dynamic>> getMacFilter() async {
+    final r = await getConfig('firewall', _fwNsIpv4);
+    final mf = (r['mac-filter'] as Map?)?.cast<String, dynamic>();
+    return mf ?? const {};
+  }
+
+  /// Replace the whole persistent MAC-filter list. Pass the full
+  /// desired state — ietf-netconf edit-config has no array-index
+  /// primitive, so a read-modify-write is the expected flow.
+  ///
+  /// `rules` entries should be shaped like
+  /// `{'mac-address': '…', 'action': 'deny'|'allow', 'name': '…'}`.
+  Future<void> setMacFilter({
+    required bool enabled,
+    required List<Map<String, dynamic>> rules,
+  }) async {
+    await editConfig('firewall', _fwNsIpv4, {
+      'mac-filter': {
+        'enabled': enabled,
+        'rule': rules,
+      }
+    });
+  }
+
   Future<Map<String, dynamic>?> _probeConfig(String root, String ns) async {
     // Returns the parsed config on success; throws on failure so the
     // UI can surface the actual error (missing module, ACL refusal,

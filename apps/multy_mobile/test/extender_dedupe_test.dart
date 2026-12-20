@@ -78,4 +78,42 @@ void main() {
       expect(out.map((n) => n.model), ['WSQ20']);
     });
   });
+
+  group('SystemState.model → dedupeExtenderList composition', () {
+    test('empty system-state (model = "?") → legacy heuristic engages', () {
+      // Regression guard: the overview/mesh screens pass sys.model
+      // straight into fetchExtenders(mainRouterModel:). If the
+      // system-state read returns an empty object (seen on cold
+      // boot before the platform block is populated), sys.model is
+      // "?" — which must NOT be used as an exact model anchor,
+      // otherwise the legitimate real extenders get kept but the
+      // WSQ5x main router does not get filtered out. The fallback
+      // path handles this.
+      final sys = SystemState.fromJson(const {});
+      expect(sys.model, '?');
+      final out = dedupeExtenderList(
+        [MeshNode(model: 'WSQ50'), MeshNode(model: 'WSQ20')],
+        mainRouterModel: sys.model,
+      );
+      // Legacy heuristic drops the WSQ5x row when a non-WSQ5x is
+      // present — same result the caller would see with a known
+      // model name of 'WSQ50'.
+      expect(out.map((n) => n.model), ['WSQ20']);
+    });
+
+    test('populated system-state → exact model match engages', () {
+      final sys = SystemState.fromJson({
+        'platform': {'model-name': 'WSQ65'},
+      });
+      // Using an exact model: drop the WSQ65 row, keep WSQ50 as the
+      // real extender. This is the case the legacy heuristic gets
+      // WRONG (it would drop the WSQ50 extender and keep the main
+      // router).
+      final out = dedupeExtenderList(
+        [MeshNode(model: 'WSQ65'), MeshNode(model: 'WSQ50')],
+        mainRouterModel: sys.model,
+      );
+      expect(out.map((n) => n.model), ['WSQ50']);
+    });
+  });
 }
