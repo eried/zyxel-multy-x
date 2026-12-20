@@ -8,6 +8,7 @@ import 'package:multy_zapi/multy_zapi.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'connectivity_banner.dart';
 import 'lan_scan.dart';
 import 'mac_vendor.dart';
 import 'manage_screen.dart';
@@ -350,7 +351,12 @@ class _HomeShellState extends State<HomeShell> {
       WifiScreen(service: service),
     ];
     return Scaffold(
-      body: screens[_tab],
+      body: Column(
+        children: [
+          ConnectivityBanner(service: service),
+          Expanded(child: screens[_tab]),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),

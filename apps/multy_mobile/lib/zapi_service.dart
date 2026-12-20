@@ -1,10 +1,29 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:multy_zapi/multy_zapi.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'native_xmpp_transport.dart';
+
+/// Reachability snapshot the whole app subscribes to via
+/// `ZapiService.connectivity`. `lastOkAt` is wall-clock from the last
+/// successful _send; `lastErrorAt` + `lastError` set the moment one fails
+/// and clear on the next success. Screens use this to render an offline
+/// banner over whatever cached data they still have on screen.
+@immutable
+class ConnectivityState {
+  const ConnectivityState({this.lastOkAt, this.lastErrorAt, this.lastError});
+  final DateTime? lastOkAt;
+  final DateTime? lastErrorAt;
+  final String? lastError;
+
+  /// true when the most recent _send failed and no newer one succeeded.
+  bool get isOffline =>
+      lastErrorAt != null &&
+      (lastOkAt == null || lastErrorAt!.isAfter(lastOkAt!));
+}
 
 /// High-level wrapper: hides session refresh, XMPP transport lifecycle, and
 /// request-body framing for every zapi module we talk to. Features screens
@@ -15,6 +34,10 @@ class ZapiService {
 
   final CloudSession session;
   final String routerJid;
+
+  /// Live reachability. Flipped on every _send; see ConnectivityState.
+  final ValueNotifier<ConnectivityState> connectivity =
+      ValueNotifier<ConnectivityState>(const ConnectivityState());
 
   Future<File> _sessionFile() async {
     final dir = await getApplicationDocumentsDirectory();
@@ -122,12 +145,21 @@ class ZapiService {
     for (var attempt = 0; attempt < 2; attempt++) {
       final t = await _openTransport();
       try {
-        return await t.send(body);
+        final reply = await t.send(body);
+        connectivity.value = ConnectivityState(lastOkAt: DateTime.now());
+        return reply;
       } catch (e) {
         final s = e.toString();
         final isAuthFailure = s.contains('not-authorized') ||
             s.contains('SASL failed');
-        if (!isAuthFailure || attempt == 1) rethrow;
+        if (!isAuthFailure || attempt == 1) {
+          connectivity.value = ConnectivityState(
+            lastOkAt: connectivity.value.lastOkAt,
+            lastErrorAt: DateTime.now(),
+            lastError: s,
+          );
+          rethrow;
+        }
       } finally {
         await t.close();
       }
@@ -352,12 +384,21 @@ extension ZapiFeatures on ZapiService {
     required bool enabled,
     required List<Map<String, dynamic>> rules,
   }) async {
-    await editConfig('firewall', _fwNsIpv4, {
-      'mac-filter': {
-        'enabled': enabled,
-        'rule': rules,
-      }
-    });
+    // `op: 'replace'` so the router treats `rules` as the full new
+    // list — under the default merge, removing a rule has no effect
+    // (the router keeps the entries we no longer send; see the DHCP
+    // reserve fix for the same gotcha).
+    await editConfig(
+      'firewall',
+      _fwNsIpv4,
+      {
+        'mac-filter': {
+          'enabled': enabled,
+          'rule': rules,
+        }
+      },
+      op: 'replace',
+    );
   }
 
   Future<Map<String, dynamic>?> _probeConfig(String root, String ns) async {
