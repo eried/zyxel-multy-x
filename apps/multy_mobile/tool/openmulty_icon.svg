@@ -26,17 +26,20 @@
   <circle cx="512" cy="512" r="512" fill="url(#disc)"/>
   <circle cx="512" cy="512" r="421" fill="none" stroke="url(#ring)" stroke-width="30" stroke-linecap="round"/>
 
-  <!-- OPEN wordmark: lighter weight, bigger, no underline so it reads
-       as one stacked word with MULTY. -->
-  <text x="512" y="498" text-anchor="middle"
+  <!-- OPEN wordmark. Positions recomputed so the OPEN+MULTY cluster is
+       true-centered on the canvas (previously sat ~18 px low) and no
+       letter crowds the ring: textLength 540 (was 620) pulls MULTY's
+       Y clear of the ring's inner edge at its upper-right diagonal. -->
+  <text x="512" y="460" text-anchor="middle"
         font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
-        font-weight="300" font-size="180" fill="#1a1f2e"
-        textLength="620" lengthAdjust="spacingAndGlyphs">OPEN</text>
+        font-weight="300" font-size="170" fill="#1a1f2e"
+        textLength="540" lengthAdjust="spacingAndGlyphs">OPEN</text>
 
-  <!-- MULTY wordmark: dropped from 900 (black) to 500 (medium) to match
-       OPEN's visual weight; bigger to fill the disc. -->
-  <text x="512" y="712" text-anchor="middle"
+  <!-- MULTY wordmark: bumped up to match the new OPEN position; slightly
+       smaller font + narrower textLength so the glyphs sit comfortably
+       inside the ring. Still medium weight to match OPEN. -->
+  <text x="512" y="660" text-anchor="middle"
         font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
-        font-weight="500" font-size="240" fill="#1a1f2e"
-        textLength="620" lengthAdjust="spacingAndGlyphs">MULTY</text>
+        font-weight="500" font-size="220" fill="#1a1f2e"
+        textLength="540" lengthAdjust="spacingAndGlyphs">MULTY</text>
 </svg>
