@@ -3,11 +3,13 @@ import 'dart:io';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:multy_zapi/multy_zapi.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'lan_scan.dart';
+import 'mac_vendor.dart';
 import 'manage_screen.dart';
 import 'mesh_screen.dart';
 import 'zapi_service.dart';
@@ -777,6 +779,20 @@ class _DevicesScreenState extends State<DevicesScreen> {
   List<ConnectedDevice>? _devices;
   DateTime? _fetchedAt;
 
+  // Filters.
+  String _query = '';
+  bool _hideOffline = false;
+  bool _only5G = false;
+  bool _only24 = false;
+  bool _onlyEth = false;
+  bool _onlyGuest = false;
+
+  // Multi-select state: set of MACs. When non-empty the AppBar switches
+  // to contextual mode showing batch actions.
+  final Set<String> _selected = {};
+
+  bool get _selectMode => _selected.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
@@ -806,16 +822,54 @@ class _DevicesScreenState extends State<DevicesScreen> {
     }
   }
 
+  List<ConnectedDevice> _filtered() {
+    final src = _devices ?? const <ConnectedDevice>[];
+    final q = _query.trim().toLowerCase();
+    return src.where((d) {
+      if (_hideOffline && !d.online) return false;
+      if (_only5G && !(d.is5G && !d.ethernet)) return false;
+      if (_only24 && !(!d.is5G && !d.ethernet)) return false;
+      if (_onlyEth && !d.ethernet) return false;
+      if (_onlyGuest && !d.guest) return false;
+      if (q.isEmpty) return true;
+      final hay = '${d.displayName} ${d.hostName} ${d.mac} ${d.ipv4} '
+              '${d.manufacturer} ${d.hostType}'
+          .toLowerCase();
+      return hay.contains(q);
+    }).toList();
+  }
+
+  void _toggle(String mac) {
+    setState(() {
+      if (!_selected.remove(mac)) _selected.add(mac);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Connected Devices'),
-        actions: [
-          IconButton(
-              onPressed: _loading ? null : _refresh,
-              icon: const Icon(Icons.refresh)),
-        ],
+        title: Text(_selectMode
+            ? '${_selected.length} selected'
+            : 'Connected Devices'),
+        leading: _selectMode
+            ? IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(_selected.clear))
+            : null,
+        actions: _selectMode
+            ? [
+                IconButton(
+                  tooltip: 'Batch actions',
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: _openBatchSheet,
+                ),
+              ]
+            : [
+                IconButton(
+                    onPressed: _loading ? null : _refresh,
+                    icon: const Icon(Icons.refresh)),
+              ],
       ),
       body: _body(),
     );
@@ -830,55 +884,240 @@ class _DevicesScreenState extends State<DevicesScreen> {
     }
     final devices = _devices;
     if (devices == null) return const Center(child: CircularProgressIndicator());
+    final list = _filtered();
     final online = devices.where((d) => d.online).length;
-    return RefreshIndicator(
-      onRefresh: _refresh,
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: devices.length + 1,
-        itemBuilder: (ctx, i) {
-          if (i == 0) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Row(children: [
-                Text('$online online · ${devices.length} total',
-                    style: Theme.of(context).textTheme.labelLarge),
-                const Spacer(),
-                if (_fetchedAt != null)
-                  Text(_fetchedAt!.toLocal().toIso8601String().substring(11, 19),
-                      style: Theme.of(context).textTheme.bodySmall),
-              ]),
-            );
-          }
-          final d = devices[i - 1];
-          return ListTile(
-            leading: Icon(
-              d.ethernet
-                  ? Icons.cable
-                  : d.is5G
-                      ? Icons.wifi
-                      : Icons.wifi_2_bar,
-              color: d.online
-                  ? (d.is5G ? Colors.teal : Colors.indigo)
-                  : Colors.grey,
+
+    return Column(
+      children: [
+        _filterBar(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Row(children: [
+            Text(
+              '${list.length} shown · $online online · ${devices.length} total',
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
-            title: Text(d.displayName,
-                style: TextStyle(
-                    color: d.online ? null : Colors.grey,
-                    fontWeight: FontWeight.w500)),
-            subtitle: Text(
-                '${d.ipv4.isEmpty ? '-' : d.ipv4} · ${d.mac}${d.radio.isEmpty ? '' : ' · ${d.radio}'}'),
-            trailing: d.guest
-                ? Chip(
-                    label: const Text('guest'),
-                    padding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
-                  )
-                : null,
-          );
-        },
+            const Spacer(),
+            if (_fetchedAt != null)
+              Text(_fetchedAt!.toLocal().toIso8601String().substring(11, 19),
+                  style: Theme.of(context).textTheme.bodySmall),
+          ]),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: list.length,
+              itemBuilder: (ctx, i) => _deviceTile(list[i]),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _filterBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Column(children: [
+        TextField(
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(Icons.search, size: 20),
+            hintText: 'Filter by name, IP, MAC, vendor...',
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: Colors.grey.shade300)),
+            contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          ),
+          onChanged: (v) => setState(() => _query = v),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 36,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              _chip('Online', _hideOffline, (v) => setState(() => _hideOffline = v)),
+              const SizedBox(width: 6),
+              _chip('5 GHz', _only5G, (v) => setState(() {
+                    _only5G = v;
+                    if (v) {
+                      _only24 = false;
+                      _onlyEth = false;
+                    }
+                  })),
+              const SizedBox(width: 6),
+              _chip('2.4 GHz', _only24, (v) => setState(() {
+                    _only24 = v;
+                    if (v) {
+                      _only5G = false;
+                      _onlyEth = false;
+                    }
+                  })),
+              const SizedBox(width: 6),
+              _chip('Ethernet', _onlyEth, (v) => setState(() {
+                    _onlyEth = v;
+                    if (v) {
+                      _only5G = false;
+                      _only24 = false;
+                    }
+                  })),
+              const SizedBox(width: 6),
+              _chip('Guest', _onlyGuest, (v) => setState(() => _onlyGuest = v)),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _chip(String label, bool selected, ValueChanged<bool> on) =>
+      FilterChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: on,
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      );
+
+  Widget _deviceTile(ConnectedDevice d) {
+    final info = classifyDevice(
+      hostType: d.hostType,
+      osType: d.osType,
+      manufacturer: d.manufacturer,
+      mac: d.mac,
+      hostName: d.hostName,
+      displayName: d.displayName,
+    );
+    final selected = _selected.contains(d.mac);
+    final cs = Theme.of(context).colorScheme;
+    final accent = d.ethernet
+        ? const Color(0xFF334155)
+        : d.is5G
+            ? const Color(0xFF2563EB)
+            : const Color(0xFF64748B);
+
+    return ListTile(
+      selected: selected,
+      selectedTileColor: cs.primaryContainer.withValues(alpha: 0.35),
+      onLongPress: () => _toggle(d.mac),
+      onTap: _selectMode ? () => _toggle(d.mac) : null,
+      leading: Stack(children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: (d.online ? accent : Colors.grey).withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            iconForKind(info.kind),
+            color: d.online ? accent : Colors.grey,
+            size: 22,
+          ),
+        ),
+        if (selected)
+          Positioned(
+            right: -2, top: -2,
+            child: Container(
+              width: 18, height: 18,
+              decoration: BoxDecoration(
+                color: cs.primary,
+                shape: BoxShape.circle,
+                border: Border.all(color: cs.surface, width: 2),
+              ),
+              child: const Icon(Icons.check, size: 12, color: Colors.white),
+            ),
+          ),
+      ]),
+      title: Text(
+        d.displayName.isEmpty || d.displayName == '*' ? d.mac : d.displayName,
+        style: TextStyle(
+          color: d.online ? null : Colors.grey,
+          fontWeight: FontWeight.w500,
+        ),
       ),
+      subtitle: Text([
+        labelForKind(info.kind),
+        d.ipv4.isEmpty ? d.mac : d.ipv4,
+        if (d.radio.isNotEmpty) d.radio else if (d.ethernet) 'Ethernet',
+      ].join(' · ')),
+      trailing: d.guest
+          ? Chip(
+              label: const Text('guest'),
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              backgroundColor: cs.secondaryContainer,
+            )
+          : null,
+    );
+  }
+
+  void _openBatchSheet() {
+    final macs = _selected.toList();
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                child: Text('${macs.length} devices selected',
+                    style: Theme.of(context).textTheme.titleMedium),
+              ),
+              ListTile(
+                leading: const Icon(Icons.copy),
+                title: const Text('Copy MACs to clipboard'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _copyMacs(macs);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.bookmark_add),
+                title: const Text('Reserve DHCP for selected'),
+                subtitle: const Text('Writes one reservation per device (coming soon)'),
+                enabled: false,
+                onTap: null,
+              ),
+              ListTile(
+                leading: const Icon(Icons.block),
+                title: const Text('Block in firewall'),
+                subtitle: const Text('Adds MAC filter rule (coming soon)'),
+                enabled: false,
+                onTap: null,
+              ),
+              ListTile(
+                leading: const Icon(Icons.deselect),
+                title: const Text('Clear selection'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(_selected.clear);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _copyMacs(List<String> macs) {
+    final text = macs.join('\n');
+    // Use the native clipboard without pulling in another import.
+    // ignore: deprecated_member_use_from_same_package
+    Clipboard.setData(ClipboardData(text: text));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${macs.length} MACs copied')),
     );
   }
 }

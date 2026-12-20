@@ -26,6 +26,19 @@ class _MeshScreenState extends State<MeshScreen> {
   SystemState? _system;
   List<MeshNode>? _extenders;
   List<ConnectedDevice>? _devices;
+  String _routerAlMac = '';
+
+  // View filters.
+  String _query = '';
+  bool _hideOffline = false;
+  bool _hideWeak = false;     // drop clients with RSSI < 30
+  bool _only5G = false;
+  bool _only24 = false;
+  bool _onlyEth = false;
+  bool _onlyBackhaul = false; // only clients attached to an extender
+
+  // Set by the world when it layouts; used by the "fit" action.
+  final GlobalKey<_MeshWorldState> _worldKey = GlobalKey<_MeshWorldState>();
 
   @override
   void initState() {
@@ -40,13 +53,65 @@ class _MeshScreenState extends State<MeshScreen> {
     });
     try {
       final sys = await widget.service.fetchSystemState();
-      final ext = await widget.service.fetchExtenders();
+      final extModels = await widget.service.fetchExtenders();
       final devs = await widget.service.fetchNetworkDevices();
+
+      // Topology recovery, in two parts.
+      //   (1) The support-extender RPC reports how many extenders
+      //       exist and their model names. Show one puck per entry.
+      //   (2) The YANG schema has no role field per device, so we
+      //       recover WHICH clients are on each puck by bucketing on
+      //       al-mac: every client's al-mac is the AL-MAC of the mesh
+      //       node it associates with. Bucket by al-mac; the bucket
+      //       with the most clients is the main router, the rest get
+      //       mapped to extenders in order. When al-mac is empty for
+      //       every client (older firmware), (2) is a no-op and all
+      //       clients orbit the router - the extenders still appear
+      //       but with no clients grouped under them.
+      final online = devs.where((d) => d.online).toList();
+      final byAl = <String, int>{};
+      for (final d in online) {
+        final a = d.alMac.toLowerCase();
+        if (a.isEmpty) continue;
+        byAl[a] = (byAl[a] ?? 0) + 1;
+      }
+      final sortedBuckets = byAl.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      final routerAlMac = sortedBuckets.isNotEmpty ? sortedBuckets.first.key : '';
+      final extenderAlMacs = [
+        for (var i = 1; i < sortedBuckets.length; i++) sortedBuckets[i].key,
+      ];
+
+      // Show one puck per extender reported by support-extender. Pair
+      // it with an al-mac bucket when we have one; otherwise mac stays
+      // empty and no clients cluster under it (visually still visible).
+      final ext = <MeshNode>[
+        for (var i = 0; i < extModels.length; i++)
+          MeshNode(
+            model: extModels[i].model,
+            mac: i < extenderAlMacs.length ? extenderAlMacs[i] : '',
+            backhaulRssi: extModels[i].backhaulRssi,
+          ),
+      ];
+
+      // Mesh units can also appear in network-devices (as "Repeater"
+      // or a Zyxel entry). Hide those from the client list to avoid
+      // drawing them twice.
+      final meshMacs = {
+        routerAlMac,
+        ...extenderAlMacs,
+        ...ext.map((e) => e.mac.toLowerCase()),
+      };
+      final clients = online
+          .where((d) => !meshMacs.contains(d.mac.toLowerCase()))
+          .toList();
+
       if (!mounted) return;
       setState(() {
         _system = sys;
         _extenders = ext;
-        _devices = devs.where((d) => d.online).toList();
+        _devices = clients;
+        _routerAlMac = routerAlMac;
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -55,8 +120,40 @@ class _MeshScreenState extends State<MeshScreen> {
     }
   }
 
+  List<ConnectedDevice> _filteredDevices() {
+    final src = _devices ?? const <ConnectedDevice>[];
+    final q = _query.trim().toLowerCase();
+    return src.where((d) {
+      if (_hideOffline && !d.online) return false;
+      if (_hideWeak && !d.ethernet && (d.rssi ?? 100) < 30) return false;
+      if (_only5G && !(d.is5G && !d.ethernet)) return false;
+      if (_only24 && !(!d.is5G && !d.ethernet)) return false;
+      if (_onlyEth && !d.ethernet) return false;
+      if (_onlyBackhaul &&
+          d.alMac.toLowerCase() == _routerAlMac &&
+          _routerAlMac.isNotEmpty) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      final hay = '${d.displayName} ${d.hostName} ${d.mac} ${d.ipv4} '
+              '${d.manufacturer} ${d.hostType} ${d.osType}'
+          .toLowerCase();
+      return hay.contains(q);
+    }).toList();
+  }
+
+  bool get _anyFilterActive =>
+      _query.isNotEmpty ||
+      _hideOffline ||
+      _hideWeak ||
+      _only5G ||
+      _only24 ||
+      _onlyEth ||
+      _onlyBackhaul;
+
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
       backgroundColor: _MeshPalette.canvas,
       appBar: AppBar(
@@ -65,8 +162,33 @@ class _MeshScreenState extends State<MeshScreen> {
         title: const Text('Mesh'),
         actions: [
           IconButton(
-              onPressed: _loading ? null : _refresh,
-              icon: const Icon(Icons.refresh)),
+            tooltip: 'Fit to view',
+            onPressed: () => _worldKey.currentState?.fitAll(),
+            icon: const Icon(Icons.fit_screen),
+          ),
+          IconButton(
+            tooltip: 'Filters',
+            onPressed: _openFilters,
+            icon: Stack(clipBehavior: Clip.none, children: [
+              const Icon(Icons.tune),
+              if (_anyFilterActive)
+                Positioned(
+                  right: -2, top: -2,
+                  child: Container(
+                    width: 8, height: 8,
+                    decoration: BoxDecoration(
+                      color: cs.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: _loading ? null : _refresh,
+            icon: const Icon(Icons.refresh),
+          ),
         ],
       ),
       body: _error != null
@@ -83,13 +205,141 @@ class _MeshScreenState extends State<MeshScreen> {
           : _system == null
               ? const Center(child: CircularProgressIndicator())
               : _MeshWorld(
+                  key: _worldKey,
                   system: _system!,
                   extenders: _extenders ?? const [],
-                  devices: _devices ?? const [],
+                  devices: _filteredDevices(),
                   onTapNode: _openSheet,
                 ),
     );
   }
+
+  void _openFilters() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 16, right: 16, top: 4,
+              bottom: 16 + MediaQuery.of(ctx).viewInsets.bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Mesh filters',
+                    style: Theme.of(ctx).textTheme.titleMedium),
+                const SizedBox(height: 12),
+                TextField(
+                  autofocus: false,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    hintText: 'Name, IP, MAC, vendor…',
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  controller: TextEditingController(text: _query)
+                    ..selection = TextSelection.collapsed(offset: _query.length),
+                  onChanged: (v) {
+                    setSheet(() {});
+                    setState(() => _query = v);
+                  },
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _filterChip('Online', _hideOffline, (v) {
+                      setSheet(() => _hideOffline = v);
+                      setState(() => _hideOffline = v);
+                    }),
+                    _filterChip('Hide weak (<30%)', _hideWeak, (v) {
+                      setSheet(() => _hideWeak = v);
+                      setState(() => _hideWeak = v);
+                    }),
+                    _filterChip('5 GHz', _only5G, (v) {
+                      setSheet(() {
+                        _only5G = v;
+                        if (v) {
+                          _only24 = false;
+                          _onlyEth = false;
+                        }
+                      });
+                      setState(() {});
+                    }),
+                    _filterChip('2.4 GHz', _only24, (v) {
+                      setSheet(() {
+                        _only24 = v;
+                        if (v) {
+                          _only5G = false;
+                          _onlyEth = false;
+                        }
+                      });
+                      setState(() {});
+                    }),
+                    _filterChip('Ethernet', _onlyEth, (v) {
+                      setSheet(() {
+                        _onlyEth = v;
+                        if (v) {
+                          _only5G = false;
+                          _only24 = false;
+                        }
+                      });
+                      setState(() {});
+                    }),
+                    _filterChip('Backhaul only', _onlyBackhaul, (v) {
+                      setSheet(() => _onlyBackhaul = v);
+                      setState(() => _onlyBackhaul = v);
+                    }),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(children: [
+                  TextButton.icon(
+                    onPressed: _anyFilterActive
+                        ? () {
+                            setSheet(() {
+                              _query = '';
+                              _hideOffline = false;
+                              _hideWeak = false;
+                              _only5G = false;
+                              _only24 = false;
+                              _onlyEth = false;
+                              _onlyBackhaul = false;
+                            });
+                            setState(() {});
+                          }
+                        : null,
+                    icon: const Icon(Icons.restart_alt),
+                    label: const Text('Clear'),
+                  ),
+                  const Spacer(),
+                  FilledButton.tonal(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Done'),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _filterChip(String label, bool selected, ValueChanged<bool> on) =>
+      FilterChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: on,
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      );
 
   Future<void> _openSheet(_Node n) async {
     final theme = Theme.of(context);
@@ -145,6 +395,9 @@ class _MeshScreenState extends State<MeshScreen> {
               _kv('IP', n.ip),
               _kv('MAC', n.mac),
               _kv('Via', n.uplinkLabel.isEmpty ? '-' : n.uplinkLabel),
+              if (n.viaBackhaul)
+                _kv('Backhaul',
+                    n.backhaulRssi != null ? '${n.backhaulRssi}%' : 'unknown'),
               _kv('Band',
                   n.wired ? 'Ethernet' : (n.is5G ? '5 GHz' : '2.4 GHz')),
               if (n.rssi != null) _kv('Signal', '${n.rssi}%'),
@@ -216,6 +469,8 @@ class _Node {
     this.vendor = '',
     this.devKind = DeviceKind.unknown,
     this.uplinkLabel = '',
+    this.viaBackhaul = false,
+    this.backhaulRssi,
   });
   final String id;
   final _Kind kind;
@@ -242,10 +497,17 @@ class _Node {
   /// attached to the main unit; extender id for the extender's clients;
   /// 'router' for the extenders themselves.
   final String orbitCenterId;
+  /// True when traffic traverses backhaul (the client's uplink is an
+  /// extender, not the main router). End-to-end quality depends on both
+  /// the client-to-extender link AND the extender-to-router backhaul.
+  final bool viaBackhaul;
+  /// Backhaul RSSI of this client's uplink extender, when viaBackhaul.
+  final int? backhaulRssi;
 }
 
 class _MeshWorld extends StatefulWidget {
   const _MeshWorld({
+    super.key,
     required this.system,
     required this.extenders,
     required this.devices,
@@ -481,7 +743,11 @@ class _MeshWorldState extends State<_MeshWorld>
       final frac = sorted.length == 1 ? 0.5 : (i + 0.5) / sorted.length;
       final angle = arcStart + span * frac;
       final rssi = (sorted[i].rssi ?? 50).clamp(0, 100);
-      final r = baseR + ((100 - rssi) / 100) * (outerR - baseR);
+      // Signal quality -> distance: strong clients hug the uplink,
+      // weak ones get pushed much further out so a glance tells you
+      // which links are solid. Cubic falloff to amplify the spread.
+      final q = (100 - rssi) / 100;
+      final r = baseR + q * q * (outerR - baseR) * 1.2;
       nodes.add(_mkClient(
         sorted[i], centerNode, angle, r, accent, is5G));
     }
@@ -503,10 +769,14 @@ class _MeshWorldState extends State<_MeshWorld>
         c.displayName != '*';
     final primary =
         named ? c.displayName : (info.vendor.isEmpty ? labelForKind(info.kind) : info.vendor);
+    final viaBackhaul = centerNode.kind == _Kind.extender;
+    final backhaulRssi = viaBackhaul ? centerNode.rssi : null;
     final secondary = [
       labelForKind(info.kind),
       if (c.ethernet) 'Ethernet' else (is5G ? '5 GHz' : '2.4 GHz'),
       if (c.rssi != null && !c.ethernet) '${c.rssi}%',
+      if (viaBackhaul)
+        'via ${centerNode.label}${backhaulRssi != null ? ' · bh $backhaulRssi%' : ''}',
     ].where((s) => s.isNotEmpty).join(' · ');
 
     return _Node(
@@ -525,11 +795,21 @@ class _MeshWorldState extends State<_MeshWorld>
       vendor: info.vendor,
       devKind: info.kind,
       uplinkLabel: centerNode.label,
+      viaBackhaul: viaBackhaul,
+      backhaulRssi: backhaulRssi,
       targetAngle: angle,
       targetDist: r,
       pos: centerNode.pos + Offset(math.cos(angle) * r, math.sin(angle) * r),
       orbitCenterId: centerNode.id,
     );
+  }
+
+  Color _backhaulQualityColor(int? rssi) {
+    final v = rssi ?? 0;
+    if (v >= 70) return const Color(0xFF16A34A); // green
+    if (v >= 50) return const Color(0xFFCA8A04); // amber
+    if (v >= 30) return const Color(0xFFE11D48); // rose
+    return const Color(0xFF9CA3AF);              // unknown / weak
   }
 
   // ───── Physics step ───────────────────────────────────────────────────
@@ -553,9 +833,9 @@ class _MeshWorldState extends State<_MeshWorld>
       final tangent = Offset(-delta.dy / dist, delta.dx / dist);
       final angularForce = tangent * angleErr * dist * 3.0;
 
-      // Pairwise repulsion - wider buffer vs mesh units (they carry
-      // text labels that would collide with surrounding client icons)
-      // and 2x push strength so settle happens inside the first second.
+      // Pairwise repulsion - clients get a wide bubble that includes
+      // room for the caption underneath, and an even wider one around
+      // mesh units. Settles in ~1 s with 200.0 push strength.
       Offset repel = Offset.zero;
       for (final o in _nodes) {
         if (identical(o, n)) continue;
@@ -563,10 +843,10 @@ class _MeshWorldState extends State<_MeshWorld>
         final d2 = dd.distanceSquared;
         final otherIsUnit =
             o.kind == _Kind.router || o.kind == _Kind.extender;
-        final minD = (n.radius + o.radius) * (otherIsUnit ? 1.9 : 1.5);
+        final minD = (n.radius + o.radius) * (otherIsUnit ? 2.3 : 2.0);
         if (d2 < minD * minD && d2 > 0.01) {
           final d = math.sqrt(d2);
-          repel += (dd / d) * (minD - d) * 150.0;
+          repel += (dd / d) * (minD - d) * 200.0;
         }
       }
 
@@ -646,6 +926,38 @@ class _MeshWorldState extends State<_MeshWorld>
       _dragNode = null;
     }
     _pinching = false;
+  }
+
+  /// Zoom and pan so every node fits in the visible area, with a small
+  /// margin for captions. Called from the AppBar's "fit to view" button.
+  void fitAll() {
+    if (_nodes.isEmpty || _size == Size.zero) return;
+    double minX = double.infinity, minY = double.infinity;
+    double maxX = -double.infinity, maxY = -double.infinity;
+    for (final n in _nodes) {
+      final r = n.radius;
+      if (n.pos.dx - r < minX) minX = n.pos.dx - r;
+      if (n.pos.dy - r < minY) minY = n.pos.dy - r;
+      if (n.pos.dx + r > maxX) maxX = n.pos.dx + r;
+      if (n.pos.dy + r > maxY) maxY = n.pos.dy + r;
+    }
+    const captionPad = 30.0;
+    final worldW = (maxX - minX) + captionPad * 2;
+    final worldH = (maxY - minY) + captionPad * 2;
+    if (worldW <= 0 || worldH <= 0) return;
+    final zx = _size.width / worldW;
+    final zy = _size.height / worldH;
+    final z = math.min(zx, zy).clamp(0.5, 2.2).toDouble();
+    final worldCx = (minX + maxX) / 2;
+    final worldCy = (minY + maxY) / 2;
+    final newPan = Offset(
+      _size.width / 2 - worldCx * z,
+      _size.height / 2 - worldCy * z,
+    );
+    setState(() {
+      _zoom = z;
+      _pan = newPan;
+    });
   }
 
   @override
@@ -730,11 +1042,24 @@ class _MeshPainter extends CustomPainter {
       final b = _p(n.pos);
 
       if (n.kind == _Kind.extender) {
+        // Backhaul tie: colored by backhaul RSSI (green >=70, amber
+        // >=50, rose <50) and thickness scaled with quality so the
+        // weakest links read as thin.
+        final rssi = (n.rssi ?? 50).clamp(0, 100);
+        final col = rssi >= 70
+            ? const Color(0xFF16A34A)
+            : rssi >= 50
+                ? const Color(0xFFCA8A04)
+                : const Color(0xFFE11D48);
         final p = Paint()
-          ..color = _MeshPalette.extender.withValues(alpha: 0.55)
-          ..strokeWidth = 3.0
+          ..color = col.withValues(alpha: 0.75)
+          ..strokeWidth = 2.0 + (rssi / 100) * 2.5
           ..strokeCap = StrokeCap.round;
         canvas.drawLine(a, b, p);
+
+        // "backhaul XX%" pill at the tie midpoint.
+        final mid = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2);
+        _paintPill(canvas, mid, 'bh $rssi%', col);
         continue;
       }
 
@@ -819,28 +1144,39 @@ class _MeshPainter extends CustomPainter {
     final pos = _p(n.pos);
     final r = n.radius * zoom;
 
+    // Fade weak-signal clients. 70+ RSSI is full opacity, 20 bottoms
+    // out at 0.45 so the icon is still readable.
+    final signal = (n.rssi ?? 80).clamp(0, 100);
+    final fade = n.wired
+        ? 1.0
+        : (0.45 + (signal / 100) * 0.55).clamp(0.45, 1.0).toDouble();
+
     // Shadow.
     canvas.drawCircle(
       pos + const Offset(0, 1.5),
       r + 2,
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.07)
+        ..color = Colors.black.withValues(alpha: 0.07 * fade)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
 
     // Base.
-    canvas.drawCircle(pos, r, Paint()..color = _MeshPalette.surface);
+    canvas.drawCircle(
+        pos, r, Paint()..color = _MeshPalette.surface.withValues(alpha: fade));
     canvas.drawCircle(
       pos,
       r,
       Paint()
-        ..color = _MeshPalette.clientBorder
+        ..color = _MeshPalette.clientBorder.withValues(alpha: fade)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2,
     );
 
-    // Icon in the client accent color.
-    _paintIcon(canvas, n.icon, pos, color: n.accent, size: r * 1.0);
+    // Icon in the client accent color. Sized to visually fill the
+    // badge: Material Icons bake ~25% padding into their em box, so
+    // r*1.4 puts the glyph flush with the border without clipping.
+    _paintIcon(canvas, n.icon, pos,
+        color: n.accent.withValues(alpha: fade), size: r * 1.4);
 
     // Band chip at bottom-right: thin ring + tiny dot.
     final chipPos = pos + Offset(r * 0.7, r * 0.7);
@@ -865,6 +1201,34 @@ class _MeshPainter extends CustomPainter {
       );
     }
 
+    // Backhaul marker: small chain-link icon at the upper-left, tinted
+    // by backhaul quality (green/amber/rose). Clients on the main unit
+    // skip this mark.
+    if (n.viaBackhaul) {
+      final bhRssi = (n.backhaulRssi ?? 50).clamp(0, 100);
+      final col = bhRssi >= 70
+          ? const Color(0xFF16A34A)
+          : bhRssi >= 50
+              ? const Color(0xFFCA8A04)
+              : const Color(0xFFE11D48);
+      final badgeCenter = pos + Offset(-r * 0.75, -r * 0.75);
+      canvas.drawCircle(
+        badgeCenter,
+        r * 0.35,
+        Paint()..color = _MeshPalette.surface,
+      );
+      canvas.drawCircle(
+        badgeCenter,
+        r * 0.35,
+        Paint()
+          ..color = col
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+      _paintIcon(canvas, Icons.link, badgeCenter,
+          color: col, size: r * 0.5);
+    }
+
     // Captions only for clients with a real name. A bare MAC, IP or
     // "*" placeholder contributes noise but no information.
     final hasRealName = n.label.isNotEmpty &&
@@ -873,8 +1237,11 @@ class _MeshPainter extends CustomPainter {
         !RegExp(r'^\d+\.\d+\.\d+\.\d+$').hasMatch(n.label) &&
         RegExp(r'[A-Za-z]').hasMatch(n.label);
     if (hasRealName || zoom >= 1.3) {
-      _paintCaption(canvas, pos + Offset(0, r + 8),
-          primary: n.label, secondary: n.sublabel, strong: false);
+      _paintCaption(canvas, pos + Offset(0, r + 10),
+          primary: n.label,
+          secondary: n.sublabel,
+          strong: false,
+          fade: fade);
     }
   }
 
@@ -898,25 +1265,28 @@ class _MeshPainter extends CustomPainter {
   void _paintCaption(Canvas canvas, Offset pos,
       {required String primary,
       required String secondary,
-      required bool strong}) {
+      required bool strong,
+      double fade = 1.0}) {
     final primaryStyle = TextStyle(
-      color: strong ? _MeshPalette.label : const Color(0xFF1F2937),
+      color: (strong ? _MeshPalette.label : const Color(0xFF1F2937))
+          .withValues(alpha: fade),
       fontSize: 10.5 * zoom.clamp(0.9, 1.4),
       fontWeight: strong ? FontWeight.w700 : FontWeight.w600,
       height: 1.1,
     );
     final secondaryStyle = TextStyle(
-      color: _MeshPalette.muted,
+      color: _MeshPalette.muted.withValues(alpha: fade),
       fontSize: 9 * zoom.clamp(0.9, 1.3),
       height: 1.1,
     );
 
+    final maxCaptionW = 95 * zoom;
     final primaryTp = TextPainter(
       text: TextSpan(text: primary, style: primaryStyle),
       textDirection: TextDirection.ltr,
       maxLines: 1,
       ellipsis: '…',
-    )..layout(maxWidth: 120 * zoom);
+    )..layout(maxWidth: maxCaptionW);
 
     TextPainter? secondaryTp;
     if (secondary.isNotEmpty) {
@@ -925,7 +1295,7 @@ class _MeshPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
         maxLines: 1,
         ellipsis: '…',
-      )..layout(maxWidth: 120 * zoom);
+      )..layout(maxWidth: maxCaptionW);
     }
 
     final totalH = primaryTp.height + (secondaryTp?.height ?? 0);
@@ -940,7 +1310,7 @@ class _MeshPainter extends CustomPainter {
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(bgRect, const Radius.circular(5)),
-      Paint()..color = Colors.white.withValues(alpha: 0.8),
+      Paint()..color = Colors.white.withValues(alpha: 0.85 * fade),
     );
 
     primaryTp.paint(canvas, pos + Offset(-primaryTp.width / 2, 0));
@@ -948,6 +1318,40 @@ class _MeshPainter extends CustomPainter {
       secondaryTp.paint(
           canvas, pos + Offset(-secondaryTp.width / 2, primaryTp.height));
     }
+  }
+
+  void _paintPill(Canvas canvas, Offset center, String text, Color accent) {
+    final tp = TextPainter(
+      textDirection: TextDirection.ltr,
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: accent,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.3,
+        ),
+      ),
+    )..layout();
+    final padX = 7.0;
+    final padY = 3.0;
+    final rect = Rect.fromCenter(
+      center: center,
+      width: tp.width + padX * 2,
+      height: tp.height + padY * 2,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(10)),
+      Paint()..color = Colors.white,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(10)),
+      Paint()
+        ..color = accent.withValues(alpha: 0.5)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0,
+    );
+    tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
   }
 
   void _dashedLine(Canvas canvas, Offset a, Offset b, Paint paint,

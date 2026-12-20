@@ -596,7 +596,12 @@ class ConnectedDevice {
     required this.hostType,
     required this.manufacturer,
     required this.osType,
+    this.meshRole = '',
+    this.meshModel = '',
+    this.representMac = '',
   });
+
+  bool get isMeshUnit => meshRole.isNotEmpty;
   final bool online;
   final String name;
   final String hostName;
@@ -615,6 +620,15 @@ class ConnectedDevice {
   final String hostType;      // "phone", "computer", "iot-device", ...
   final String manufacturer;  // "Apple", "Samsung", ... (router-detected)
   final String osType;        // "ios", "android", "windows", ...
+
+  /// When this entry is itself a mesh node (router or extender), the
+  /// nested `device` object carries role + model + represent-mac.
+  /// Clients' al-mac points at the mesh unit's represent-mac (not its
+  /// id/mac), so the mesh view uses this to group clients around their
+  /// uplink puck. All three are empty for ordinary clients.
+  final String meshRole;      // "ROUTER", "EXTENDER", or empty
+  final String meshModel;     // "WSQ50" / "WSQ20" / "", for unit entries
+  final String representMac;  // AL-MAC of the mesh unit, matches clients' al-mac
 
   bool get ethernet => connectionType == 'ethernet';
   bool get is5G => radioBand.toLowerCase().contains('5g');
@@ -636,6 +650,9 @@ class ConnectedDevice {
   factory ConnectedDevice.fromJson(Map<String, dynamic> j) {
     final wifi =
         (j['wifi-status'] as Map?)?.cast<String, dynamic>() ?? const {};
+    // The nested `device` object only appears on entries that ARE
+    // mesh units (router / extender). Clients have no `device` field.
+    final unit = (j['device'] as Map?)?.cast<String, dynamic>() ?? const {};
     return ConnectedDevice(
       online: j['alive-status'] == true,
       name: (j['device-name'] as String?) ?? '',
@@ -651,6 +668,9 @@ class ConnectedDevice {
       hostType: j['host-type']?.toString() ?? '',
       manufacturer: j['manufacturer']?.toString() ?? '',
       osType: j['os-type']?.toString() ?? '',
+      meshRole: unit['role']?.toString() ?? '',
+      meshModel: unit['model-name']?.toString() ?? '',
+      representMac: unit['represent-mac']?.toString() ?? '',
     );
   }
 }
