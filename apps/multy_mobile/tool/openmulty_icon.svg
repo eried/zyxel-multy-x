@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  OpenMulty launcher mark — 1024x1024.
+  Pearl disc, thin cyan→blue gradient ring, OPEN / thin line / MULTY
+  wordmark stacked tight in the middle. Matches lib/openmulty_mark.dart
+  bit-for-bit (the Dart file is the UI source; this SVG is what we
+  hand to flutter_launcher_icons after rasterising to PNG).
+
+  Rasterise with ImageMagick / rsvg-convert / Inkscape / Chrome
+  headless, then:
+    dart run flutter_launcher_icons
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <radialGradient id="disc" cx="0.35" cy="0.3" r="0.9">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="65%" stop-color="#eef0f6"/>
+      <stop offset="100%" stop-color="#d8dde8"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="512" cy="512" r="512" fill="url(#disc)"/>
+  <circle cx="512" cy="512" r="421" fill="none" stroke="url(#ring)" stroke-width="30" stroke-linecap="round"/>
+
+  <!-- OPEN wordmark: baseline at y ~ 32/68 * 1024 = 482 -->
+  <text x="512" y="482" text-anchor="middle"
+        font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+        font-weight="600" font-size="120" fill="#1a1f2e"
+        textLength="542" lengthAdjust="spacingAndGlyphs">OPEN</text>
+
+  <!-- Separator line: y = 34/68 * 1024 = 512, inset 32/68 * 1024 / 2 = 241 -->
+  <line x1="271" y1="512" x2="753" y2="512"
+        stroke="url(#ring)" stroke-width="14" stroke-linecap="round"/>
+
+  <!-- MULTY wordmark: baseline at y ~ 44/68 * 1024 = 663 -->
+  <text x="512" y="663" text-anchor="middle"
+        font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+        font-weight="900" font-size="211" fill="#1a1f2e"
+        textLength="542" lengthAdjust="spacingAndGlyphs">MULTY</text>
+</svg>

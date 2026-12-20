@@ -1,7 +1,7 @@
 name: multy_mobile
 description: OpenMulty — open-source client for Zyxel Multy (WSQ50 + WSQ20).
 publish_to: 'none'
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: ^3.14.2
@@ -21,6 +21,21 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
+
+# Generates Android + iOS launcher icons from tool/icon_1024.png.
+# Produce the PNG with:
+#   flutter test test/export_icon_test.dart
+# Then:
+#   dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: "ic_launcher"
+  ios: true
+  remove_alpha_ios: true
+  image_path: "tool/icon_1024.png"
+  min_sdk_android: 21
+  adaptive_icon_background: "#F5F7FA"
+  adaptive_icon_foreground: "tool/icon_1024.png"
