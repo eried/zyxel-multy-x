@@ -41,39 +41,57 @@ class _ConnectivityBannerState extends State<ConnectivityBanner> {
     return ValueListenableBuilder<ConnectivityState>(
       valueListenable: widget.service.connectivity,
       builder: (ctx, s, _) {
-        if (!s.isOffline) return const SizedBox.shrink();
-        final age = _ageLabel(s.lastOkAt);
-        final cs = Theme.of(ctx).colorScheme;
-        return Material(
-          color: cs.errorContainer,
-          child: SafeArea(
-            bottom: false,
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Row(
-                children: [
-                  Icon(Icons.cloud_off_outlined,
-                      size: 18, color: cs.onErrorContainer),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      age == null
-                          ? "Can't reach the router. Nothing cached yet."
-                          : 'Offline · showing cached data ($age)',
-                      style: TextStyle(
-                        color: cs.onErrorContainer,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        // AnimatedSize animates vertical growth so the Expanded content
+        // below slides smoothly instead of jumping ~50 dp when the banner
+        // flips between zero height and its filled state. The 180 ms curve
+        // matches Material's standard "emphasized" expand duration.
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          alignment: Alignment.topCenter,
+          child: !s.isOffline
+              ? const SizedBox.shrink()
+              : _buildBanner(ctx, s),
         );
       },
+    );
+  }
+
+  Widget _buildBanner(BuildContext ctx, ConnectivityState s) {
+    final age = _ageLabel(s.lastOkAt);
+    final cs = Theme.of(ctx).colorScheme;
+    return Material(
+      color: cs.errorContainer,
+      child: SafeArea(
+        // The banner sits at the very top of the Scaffold body, above
+        // every inner-screen AppBar, so it is the thing that owns the
+        // status-bar strip. top:true pushes the row below the clock
+        // and notification icons; without it the text ran under the
+        // system bar and looked like part of it.
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            children: [
+              Icon(Icons.cloud_off_outlined,
+                  size: 18, color: cs.onErrorContainer),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  age == null
+                      ? "Can't reach the router. Nothing cached yet."
+                      : 'Offline · showing cached data ($age)',
+                  style: TextStyle(
+                    color: cs.onErrorContainer,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

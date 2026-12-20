@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'connectivity_banner.dart';
+import 'error_view.dart';
 import 'ui_tokens.dart';
 import 'zapi_service.dart';
 
@@ -254,9 +255,7 @@ class _ParentalControlScreenState extends State<ParentalControlScreen> {
 
   Widget _body() {
     if (_error != null) {
-      return Padding(
-          padding: const EdgeInsets.all(24),
-          child: SelectableText(_error!));
+      return RouterErrorView(error: _error!, onRetry: _refresh);
     }
     final rules = _rules;
     if (rules == null) {

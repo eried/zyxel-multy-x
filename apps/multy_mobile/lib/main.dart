@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'connectivity_banner.dart';
+import 'error_view.dart';
 import 'lan_scan.dart';
 import 'mac_vendor.dart';
 import 'manage_screen.dart';
@@ -613,19 +614,20 @@ class _SiteScreenState extends State<SiteScreen> {
               onPressed: widget.onLogout, icon: const Icon(Icons.logout)),
         ],
       ),
-      body: RefreshIndicator(
+      body: _error != null && _state == null
+          ? RouterErrorView(error: _error!, onRetry: _refresh)
+          : RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
             if (_error != null)
               Card(
-                color: Theme.of(context).colorScheme.errorContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: SelectableText(_error!,
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.onErrorContainer)),
+                margin: const EdgeInsets.only(bottom: 12),
+                child: RouterErrorView(
+                  error: _error!,
+                  onRetry: _refresh,
+                  compact: true,
                 ),
               ),
             if (_state != null) _routerCard(context, _state!),
@@ -950,10 +952,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
 
   Widget _body() {
     if (_error != null && _devices == null) {
-      return Center(
-          child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: SelectableText(_error!, textAlign: TextAlign.center)));
+      return RouterErrorView(error: _error!, onRetry: _refresh);
     }
     final devices = _devices;
     if (devices == null) return const Center(child: CircularProgressIndicator());
@@ -1442,17 +1441,18 @@ class _WifiScreenState extends State<WifiScreen> {
               icon: const Icon(Icons.refresh)),
         ],
       ),
-      body: ListView(
+      body: _error != null && _networks == null
+          ? RouterErrorView(error: _error!, onRetry: _refresh)
+          : ListView(
         padding: const EdgeInsets.all(16),
         children: [
           if (_error != null)
             Card(
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: SelectableText(_error!,
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.onErrorContainer)),
+              margin: const EdgeInsets.only(bottom: 12),
+              child: RouterErrorView(
+                error: _error!,
+                onRetry: _refresh,
+                compact: true,
               ),
             ),
           if (_networks != null) ...[
@@ -1881,7 +1881,7 @@ class _DhcpScreenState extends State<DhcpScreen> {
 
   Widget _body() {
     if (_error != null) {
-      return Padding(padding: const EdgeInsets.all(24), child: SelectableText(_error!));
+      return RouterErrorView(error: _error!, onRetry: _refresh);
     }
     final list = _reservations;
     if (list == null) return const Center(child: CircularProgressIndicator());
@@ -2056,7 +2056,7 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
 
   Widget _body() {
     if (_error != null) {
-      return Padding(padding: const EdgeInsets.all(24), child: SelectableText(_error!));
+      return RouterErrorView(error: _error!, onRetry: _refresh);
     }
     final s = _status;
     if (s == null) return const Center(child: CircularProgressIndicator());
@@ -2356,7 +2356,7 @@ class _LanScanScreenState extends State<LanScanScreen> {
 
   Widget _body() {
     if (_error != null) {
-      return Padding(padding: const EdgeInsets.all(24), child: SelectableText(_error!));
+      return RouterErrorView(error: _error!, onRetry: _run);
     }
     final hosts = _hosts;
     final p = _progress;
