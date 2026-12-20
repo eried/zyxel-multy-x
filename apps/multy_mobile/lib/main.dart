@@ -24,12 +24,25 @@ class MultyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Shared seed: cyan→blue from the OpenMulty mark. Light and dark
+    // both derive from it so the brand stays recognisable when the
+    // system switches at dusk; themeMode: system defers to the OS
+    // (dark follows automatically on Android 10+ / iOS 13+).
+    const seed = Color(0xFF3B82F6);
     return MaterialApp(
       title: 'OpenMulty',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+        colorScheme: ColorScheme.fromSeed(seedColor: seed),
         useMaterial3: true,
       ),
+      darkTheme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: seed,
+          brightness: Brightness.dark,
+        ),
+        useMaterial3: true,
+      ),
+      themeMode: ThemeMode.system,
       home: const _Bootstrap(),
     );
   }
