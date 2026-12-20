@@ -1,0 +1,15 @@
+name: mock_zyxel
+description: >
+  Local XMPP/zapi mock that impersonates xmpp.zyxel.com + a paired
+  WSQ50 for OpenMulty tests. Lets us exercise write flows (edit-config,
+  RPC, firmware upload) end-to-end on the laptop with zero brick risk
+  on the real router.
+
+environment:
+  sdk: ^3.0.0
+
+dependencies:
+  xml: ^6.5.0
+
+dev_dependencies:
+  test: ^1.24.0

@@ -1,0 +1,19 @@
+{
+  "status": "SUCCESS",
+  "data": {
+    "network": [
+      {
+        "opmode": {
+          "case_Router": {
+            "static-dhcp": {
+              "static-dhcp-table": [
+                {"mac": "aa:bb:cc:dd:ee:01", "ip": "192.168.212.50"},
+                {"mac": "aa:bb:cc:dd:ee:02", "ip": "192.168.212.51"}
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "status": "SUCCESS",
+  "data": {
+    "mac-filter": {
+      "enabled": false,
+      "rule": []
+    },
+    "port-forward-enable": true,
+    "port-forward-table": [
+      {
+        "service-name": "mock-example",
+        "protocol": "TCP",
+        "external-port-start": 8080,
+        "external-port-end": 8080,
+        "internal-port-start": 8080,
+        "internal-port-end": 8080,
+        "internal-client": "192.168.212.100"
+      }
+    ]
+  }
+}

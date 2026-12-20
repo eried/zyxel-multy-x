@@ -1,0 +1,283 @@
+import 'dart:convert';
+import 'dart:io';
+
+/// Mock XMPP server that pretends to be xmpp.zyxel.com + a paired WSQ50
+/// for OpenMulty tests.
+///
+/// The real cloud path is:
+///   Flutter → Kotlin bridge → TLS1.2+AES256-SHA → xmpp.zyxel.com:443
+///   → SASL PLAIN → stream bind → <message> with data_model JSON
+///   → router processes → <message> reply with data_model JSON
+///
+/// This mock replicates every step **except** the legacy TLS cipher
+/// (which exists only because Zyxel's broker never got updated). The
+/// bridge is taught to skip STARTTLS when it sees the `mockHost` arg,
+/// so the stream goes plain-text over a loopback port the OS chooses.
+/// Everything above that — SASL, bind, session, message framing — is
+/// the exact wire that Zyxel speaks, so a Flutter write that lands here
+/// is the same write that would land on the real router.
+///
+/// Zapi payloads are routed by (operation, root) to a fixture under
+/// fixtures/. A fixture is JSON; its filename names the trigger, e.g.
+/// `get-config.lan.json`. Writes default to `{"data_model":{"status":
+/// "SUCCESS"}}` unless a fixture overrides. Add a fixture to teach it a
+/// new case — no code change needed.
+///
+///   dart run tools/mock_zyxel/bin/mock_zyxel.dart --port 5222
+Future<void> main(List<String> args) async {
+  final port = _intArg(args, '--port', 5222);
+  final fixturesDir = _strArg(
+      args, '--fixtures', 'tools/mock_zyxel/fixtures');
+  final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
+  stderr.writeln('mock_zyxel listening on ${server.address.address}:$port');
+  stderr.writeln('fixtures from: $fixturesDir');
+  await for (final client in server) {
+    _MockSession(client, fixturesDir).run();
+  }
+}
+
+int _intArg(List<String> args, String flag, int fallback) {
+  final i = args.indexOf(flag);
+  if (i < 0 || i + 1 >= args.length) return fallback;
+  return int.tryParse(args[i + 1]) ?? fallback;
+}
+
+String _strArg(List<String> args, String flag, String fallback) {
+  final i = args.indexOf(flag);
+  if (i < 0 || i + 1 >= args.length) return fallback;
+  return args[i + 1];
+}
+
+class _MockSession {
+  _MockSession(this.socket, this.fixturesDir);
+  final Socket socket;
+  final String fixturesDir;
+  final _buf = StringBuffer();
+  bool _bound = false;
+  String _jid = 'anon@mock.zyxel.local/x';
+
+  Future<void> run() async {
+    stderr.writeln('session ${socket.remoteAddress.address}:${socket.remotePort} open');
+    socket.listen(
+      (bytes) => _onData(utf8.decode(bytes, allowMalformed: true)),
+      onDone: () =>
+          stderr.writeln('session ${socket.remotePort} closed'),
+      onError: (e) =>
+          stderr.writeln('session ${socket.remotePort} error: $e'),
+      cancelOnError: true,
+    );
+  }
+
+  void _write(String s) {
+    socket.add(utf8.encode(s));
+  }
+
+  void _onData(String chunk) {
+    _buf.write(chunk);
+    // Chomp stanzas as they complete. The bridge sends one at a time, so
+    // we don't need a real XML parser — a regex over the buffer catches
+    // each top-level tag in order.
+    while (true) {
+      final s = _buf.toString();
+      final stanza = _nextStanza(s);
+      if (stanza == null) break;
+      _buf
+        ..clear()
+        ..write(s.substring(stanza.end));
+      _handle(stanza.text);
+    }
+  }
+
+  void _handle(String stanza) {
+    // Opening stream header — reply with server features and move on.
+    if (stanza.startsWith('<?xml') ||
+        stanza.startsWith('<stream:stream')) {
+      _write(
+        "<?xml version='1.0'?>"
+        "<stream:stream from='mock.zyxel.local' id='mocksid' "
+        "xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' "
+        "version='1.0'>"
+        "<stream:features>"
+        "<mechanisms xmlns='urn:ietf:params:xml:ns:xmpp-sasl'>"
+        "<mechanism>PLAIN</mechanism></mechanisms>"
+        "${_bound ? '' : "<bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'/>"}"
+        "</stream:features>",
+      );
+      return;
+    }
+    if (stanza.startsWith('<auth')) {
+      _write("<success xmlns='urn:ietf:params:xml:ns:xmpp-sasl'/>");
+      return;
+    }
+    if (stanza.startsWith('<iq') && stanza.contains('xmpp-bind')) {
+      final resource = _tagValue(stanza, 'resource') ?? 'mock';
+      _jid = 'mocker@mock.zyxel.local/$resource';
+      _bound = true;
+      _write(
+        "<iq id='${_attr(stanza, 'id') ?? 'b1'}' type='result'>"
+        "<bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'>"
+        "<jid>$_jid</jid></bind></iq>",
+      );
+      return;
+    }
+    if (stanza.startsWith('<iq') && stanza.contains('xmpp-session')) {
+      _write(
+        "<iq id='${_attr(stanza, 'id') ?? 's1'}' type='result'/>",
+      );
+      return;
+    }
+    if (stanza.startsWith('<presence')) {
+      _write("<presence from='$_jid' to='$_jid'/>");
+      return;
+    }
+    if (stanza.startsWith('<message')) {
+      _handleMessage(stanza);
+      return;
+    }
+    if (stanza.startsWith('</stream:stream>')) {
+      socket.destroy();
+      return;
+    }
+  }
+
+  void _handleMessage(String stanza) {
+    final thread = _tagValue(stanza, 'thread') ?? 't-mock';
+    final to = _attr(stanza, 'to') ?? 'router@mock.zyxel.local/device';
+    final from = to;
+    final dataModelRaw = _cdataField(stanza, 'data_model');
+    if (dataModelRaw == null) {
+      stderr.writeln('message with no data_model field, ignoring');
+      return;
+    }
+    Map<String, dynamic> body;
+    try {
+      body = jsonDecode(dataModelRaw) as Map<String, dynamic>;
+    } catch (e) {
+      stderr.writeln('bad data_model json: $e');
+      body = const {};
+    }
+    final reply = _route(body);
+    final encoded = const JsonEncoder().convert(reply);
+    _write(
+      "<message from='${_xmlEscape(from)}' to='${_xmlEscape(_jid)}' type='normal'>"
+      "<thread>${_xmlEscape(thread)}</thread>"
+      "<x xmlns='jabber:x:data' type='result'>"
+      "<title>app_recv_data_model</title>"
+      "<field type='text-single' var='data_model'>"
+      "<value><![CDATA[$encoded]]></value></field>"
+      "<field type='hidden' var='total'><value>1</value></field>"
+      "<field type='hidden' var='number'><value>1</value></field>"
+      "</x></message>",
+    );
+  }
+
+  /// Decide what the fake router sends back. Writes default to a success
+  /// envelope; reads look up `fixtures/<op>.<root>.json`. The lookup key
+  /// is (operation, root), matching the real router's addressing — so a
+  /// captured fixture is a drop-in replay.
+  Map<String, dynamic> _route(Map<String, dynamic> body) {
+    final rpc = (body['rpc'] as Map?)?.cast<String, dynamic>();
+    if (rpc == null) {
+      return {'status': 'SUCCESS'};
+    }
+    final op = (rpc['operation'] ?? '').toString();
+    final root = _firstRoot(rpc);
+    final fixture = File('$fixturesDir/$op.$root.json');
+    if (fixture.existsSync()) {
+      try {
+        return jsonDecode(fixture.readAsStringSync())
+            as Map<String, dynamic>;
+      } catch (e) {
+        stderr.writeln('bad fixture ${fixture.path}: $e');
+      }
+    }
+    // Writes with no fixture: the real router usually replies with just
+    // status SUCCESS, which is what callers key on. Reads are surfaced
+    // as an empty object so screens render their empty state.
+    if (op == 'edit-config' || op == 'rpc') {
+      return {'status': 'SUCCESS'};
+    }
+    stderr.writeln('no fixture for $op.$root, returning {}');
+    return const {};
+  }
+
+  String _firstRoot(Map<String, dynamic> rpc) {
+    final params = (rpc['params'] as Map?)?.cast<String, dynamic>();
+    final config = params?['config'];
+    if (config is List && config.isNotEmpty) {
+      final first = config.first;
+      if (first is Map) {
+        final r = first['root']?.toString();
+        if (r != null) return r;
+        for (final k in first.keys) {
+          if (k != 'root' && k != 'xmlns') return k.toString();
+        }
+      }
+    }
+    return 'unknown';
+  }
+
+  _Stanza? _nextStanza(String s) {
+    if (s.isEmpty) return null;
+    if (s.startsWith('<?xml')) {
+      final end = s.indexOf('?>');
+      if (end < 0) return null;
+      return _Stanza(s.substring(0, end + 2), end + 2);
+    }
+    if (s.startsWith('<stream:stream')) {
+      final end = s.indexOf('>');
+      if (end < 0) return null;
+      return _Stanza(s.substring(0, end + 1), end + 1);
+    }
+    final lt = s.indexOf('<');
+    if (lt < 0) return null;
+    final tagEnd = s.indexOf(RegExp('[ />]'), lt + 1);
+    if (tagEnd < 0) return null;
+    final tag = s.substring(lt + 1, tagEnd);
+    // Self-closing: find the next />
+    final closeSelf = s.indexOf('/>', lt);
+    final openEnd = s.indexOf('>', lt);
+    if (openEnd < 0) return null;
+    if (closeSelf >= 0 && closeSelf < openEnd + 1) {
+      return _Stanza(s.substring(0, closeSelf + 2), closeSelf + 2);
+    }
+    final closeTag = '</$tag>';
+    final closeAt = s.indexOf(closeTag, openEnd);
+    if (closeAt < 0) return null;
+    return _Stanza(
+        s.substring(0, closeAt + closeTag.length), closeAt + closeTag.length);
+  }
+
+  String? _tagValue(String s, String tag) {
+    final o = s.indexOf('<$tag>');
+    if (o < 0) return null;
+    final c = s.indexOf('</$tag>', o);
+    if (c < 0) return null;
+    return s.substring(o + tag.length + 2, c);
+  }
+
+  String? _attr(String s, String name) {
+    final re = RegExp("$name=['\"]([^'\"]*)['\"]");
+    return re.firstMatch(s)?.group(1);
+  }
+
+  String? _cdataField(String s, String name) {
+    final re = RegExp(
+        "var=['\"]$name['\"][^>]*>\\s*<value>\\s*<!\\[CDATA\\[(.*?)\\]\\]>",
+        dotAll: true);
+    return re.firstMatch(s)?.group(1);
+  }
+
+  String _xmlEscape(String s) => s
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll("'", '&apos;')
+      .replaceAll('"', '&quot;');
+}
+
+class _Stanza {
+  _Stanza(this.text, this.end);
+  final String text;
+  final int end;
+}
