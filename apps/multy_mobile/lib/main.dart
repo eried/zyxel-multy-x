@@ -18,6 +18,7 @@ import 'openmulty_mark.dart';
 import 'parental_screen.dart';
 import 'router_history.dart';
 import 'signal_quality.dart';
+import 'site_switcher.dart';
 import 'ui_tokens.dart';
 import 'zapi_service.dart';
 
@@ -393,7 +394,13 @@ class _HomeShellState extends State<HomeShell> {
 
     final service = ZapiService(session: widget.session, routerJid: jid);
     final screens = <Widget>[
-      SiteScreen(service: service, onEditRouter: _openRouterDrawer, onLogout: widget.onLogout),
+      SiteScreen(
+        service: service,
+        currentJid: jid,
+        onSwitchRouter: _switchRouter,
+        onAddRouter: _promptRouterJid,
+        onLogout: widget.onLogout,
+      ),
       MeshScreen(service: service),
       DevicesScreen(service: service),
       WifiScreen(service: service),
@@ -518,9 +525,18 @@ class _RouterPickerSheet extends StatelessWidget {
 // ───── Site / Overview ──────────────────────────────────────────────────────
 
 class SiteScreen extends StatefulWidget {
-  const SiteScreen({super.key, required this.service, required this.onEditRouter, required this.onLogout});
+  const SiteScreen({
+    super.key,
+    required this.service,
+    required this.currentJid,
+    required this.onSwitchRouter,
+    required this.onAddRouter,
+    required this.onLogout,
+  });
   final ZapiService service;
-  final VoidCallback onEditRouter;
+  final String currentJid;
+  final ValueChanged<String> onSwitchRouter;
+  final VoidCallback onAddRouter;
   final VoidCallback onLogout;
   @override
   State<SiteScreen> createState() => _SiteScreenState();
@@ -572,6 +588,30 @@ class _SiteScreenState extends State<SiteScreen> {
     }
   }
 
+  /// Short one-liner the switcher header shows under the nickname.
+  /// Prefers "<model> · online N min ago" when the Site refresh has
+  /// a snapshot; falls back to the JID or a generic status when the
+  /// screen is still loading or an error is in play.
+  String _switcherStatusLine() {
+    final s = _state;
+    if (s == null) {
+      return _loading ? 'Connecting…' : 'Not reached yet';
+    }
+    final model = s.model.isEmpty ? 'Zyxel router' : s.model;
+    final at = _fetchedAt;
+    if (at == null) return model;
+    final secs = DateTime.now().difference(at).inSeconds;
+    String age;
+    if (secs < 60) {
+      age = 'just now';
+    } else if (secs < 3600) {
+      age = '${secs ~/ 60} min ago';
+    } else {
+      age = '${secs ~/ 3600} h ago';
+    }
+    return '$model · $age';
+  }
+
   Future<void> _confirmReboot() async {
     final ok = await showDestructiveConfirm(
       context,
@@ -609,19 +649,32 @@ class _SiteScreenState extends State<SiteScreen> {
               onPressed: _loading ? null : _refresh,
               icon: const Icon(Icons.refresh)),
           IconButton(
-              onPressed: widget.onEditRouter, icon: const Icon(Icons.router)),
-          IconButton(
               onPressed: widget.onLogout, icon: const Icon(Icons.logout)),
         ],
       ),
-      body: _error != null && _state == null
-          ? RouterErrorView(error: _error!, onRetry: _refresh)
-          : RefreshIndicator(
+      body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (_error != null)
+            // The switcher always renders, even when the current router
+            // is unreachable - otherwise a user with a dead main router
+            // would have no way to switch to a different one.
+            SiteSwitcherHeader(
+              currentJid: widget.currentJid,
+              statusLine: _switcherStatusLine(),
+              onSwitch: widget.onSwitchRouter,
+              onAddRouter: widget.onAddRouter,
+            ),
+            if (_error != null && _state == null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: RouterErrorView(
+                  error: _error!,
+                  onRetry: _refresh,
+                ),
+              ),
+            if (_error != null && _state != null)
               Card(
                 margin: const EdgeInsets.only(bottom: 12),
                 child: RouterErrorView(
