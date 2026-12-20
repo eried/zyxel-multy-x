@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'mac_vendor.dart';
+import 'signal_quality.dart';
 import 'zapi_service.dart';
 
 // Mesh topology view - v3. Each client orbits the mesh node it is
@@ -815,14 +816,6 @@ class _MeshWorldState extends State<_MeshWorld>
     );
   }
 
-  Color _backhaulQualityColor(int? rssi) {
-    final v = rssi ?? 0;
-    if (v >= 70) return const Color(0xFF16A34A); // green
-    if (v >= 50) return const Color(0xFFCA8A04); // amber
-    if (v >= 30) return const Color(0xFFE11D48); // rose
-    return const Color(0xFF9CA3AF);              // unknown / weak
-  }
-
   // ───── Physics step ───────────────────────────────────────────────────
 
   void _step(double dt) {
@@ -1383,19 +1376,16 @@ class _MeshPainter extends CustomPainter {
   bool shouldRepaint(covariant _MeshPainter old) => true;
 }
 
-// Four colored dots in a pill: strong/good/weak/offline. The same
-// thresholds the backhaul colorer uses in _backhaulQualityColor —
-// keep them aligned if that function changes.
+// Four colored dots in a pill. Reads straight from signalBands in
+// signal_quality.dart so the legend can't drift from the thresholds
+// the mesh canvas actually paints with.
 class _SignalLegend extends StatelessWidget {
   const _SignalLegend();
 
   @override
   Widget build(BuildContext context) {
-    const items = [
-      (Color(0xFF16A34A), 'Strong'),
-      (Color(0xFFCA8A04), 'Good'),
-      (Color(0xFFE11D48), 'Weak'),
-      (Color(0xFF9CA3AF), 'Offline'),
+    final items = [
+      for (final s in signalBands) (s.color, s.label),
     ];
     return IgnorePointer(
       child: Align(
