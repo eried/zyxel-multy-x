@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'ui_tokens.dart';
@@ -107,6 +110,25 @@ class _ManageScreenState extends State<ManageScreen> {
                     ok: 'Available', missing: 'Not exposed')),
             _tile('firmware', Icons.system_update, 'Firmware',
                 _firmwareSubtitle(_results['firmware'])),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.save_alt),
+                title: const Text('Export router snapshot'),
+                subtitle: Text(
+                  'Dump every probed module + firmware state to a JSON file.',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+                trailing: _exporting
+                    ? const SizedBox(
+                        width: 20, height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.chevron_right, size: 20),
+                onTap: _exporting ? null : _exportSnapshot,
+              ),
+            ),
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
@@ -179,6 +201,66 @@ class _ManageScreenState extends State<ManageScreen> {
   }
 
   bool _firewallBusy = false;
+  bool _exporting = false;
+
+  /// Serialise everything we already probed to a JSON file in the app's
+  /// documents dir; show the path with a Copy action so the user can
+  /// paste it into Files/adb and send it on. No new deps (path_provider
+  /// is already in). The dump is read-only — writes are out of scope.
+  Future<void> _exportSnapshot() async {
+    setState(() => _exporting = true);
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final ts = DateTime.now()
+          .toIso8601String()
+          .replaceAll(':', '-')
+          .split('.')
+          .first;
+      final file = File('${dir.path}/openmulty-snapshot-$ts.json');
+      final payload = <String, dynamic>{
+        'exportedAt': DateTime.now().toIso8601String(),
+        'app': 'OpenMulty',
+        'probes': {
+          for (final e in _results.entries)
+            e.key: {
+              'ok': e.value.ok,
+              'error': e.value.error,
+              if (e.value.body != null) 'body': e.value.body,
+            }
+        },
+      };
+      await file.writeAsString(
+          const JsonEncoder.withIndent('  ').convert(payload));
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Snapshot saved'),
+          content: SelectableText(file.path),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: file.path));
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Copy path'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Couldn't export: $e")));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   Future<void> _toggleFirewall(bool next) async {
     final current = _firewallEnabled(_results['firewall']!.body!);
     if (current == next) return;
