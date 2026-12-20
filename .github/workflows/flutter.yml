@@ -51,6 +51,7 @@ jobs:
           flutter test test/mac_vendor_test.dart
           flutter test test/wifi_grouping_test.dart
           flutter test test/signal_quality_test.dart
+          flutter test test/connected_device_test.dart
 
       - name: Android debug build
         working-directory: apps/multy_mobile

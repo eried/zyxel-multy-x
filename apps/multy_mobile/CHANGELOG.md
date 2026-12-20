@@ -57,7 +57,9 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   `groupWifiBssByNetwork` — SSID collapse across radios, band
   dedupe, enabled-OR, sort order main/guest/backhaul, alphabetical
   fallback, empty-SSID drop — and 4 pinning `WifiBss.fromJson`
-  admin-status parsing). All pass in under a second.
+  admin-status parsing) + 9 cases pinning `ConnectedDevice.fromJson`
+  (mesh-unit nested device, displayName fallback priority, `*`
+  placeholder, radio/is5G, guest). All pass in under a second.
 - **GitHub Actions workflow** (`.github/workflows/flutter.yml`):
   pub get + `flutter analyze` + both unit suites + Android debug
   build on every push/PR touching the app or the zapi package.

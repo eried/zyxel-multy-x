@@ -1,0 +1,97 @@
+// Pins ConnectedDevice.fromJson — the parser that drives the Devices
+// screen and the per-node client clusters on the Mesh canvas. Routinely
+// reshaped as we learn more fields (meshRole, representMac, …); these
+// cases guard the shape we rely on.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:multy_mobile/zapi_service.dart';
+
+ConnectedDevice _parse(Map<String, dynamic> j) => ConnectedDevice.fromJson(j);
+
+void main() {
+  group('ConnectedDevice.fromJson', () {
+    test('mesh unit carries role/model/represent-mac from nested device', () {
+      final d = _parse({
+        'id': 'AA:BB:CC:DD:EE:01',
+        'ipv4-address': '192.168.212.1',
+        'alive-status': true,
+        'device-name': 'Multy',
+        'host-name': 'multy',
+        'device-type': 'router',
+        'connection-type': 'ethernet',
+        'device': {
+          'role': 'ROUTER',
+          'model-name': 'WSQ50',
+          'represent-mac': 'AA:BB:CC:DD:EE:FE',
+        },
+      });
+      expect(d.isMeshUnit, isTrue);
+      expect(d.meshRole, 'ROUTER');
+      expect(d.meshModel, 'WSQ50');
+      expect(d.representMac, 'AA:BB:CC:DD:EE:FE');
+    });
+
+    test('ordinary client has empty meshRole/meshModel/representMac', () {
+      final d = _parse({
+        'id': '11:22:33:44:55:66',
+        'alive-status': true,
+        'connection-type': 'wifi',
+        'wifi-status': {'radio': '5g', 'rssi': 72},
+      });
+      expect(d.isMeshUnit, isFalse);
+      expect(d.meshRole, isEmpty);
+      expect(d.representMac, isEmpty);
+    });
+
+    test('displayName prefers device-name over host-name over MAC', () {
+      expect(
+          _parse({'id': 'MAC', 'device-name': 'Erwin iPhone'}).displayName,
+          'Erwin iPhone');
+      expect(_parse({'id': 'MAC', 'host-name': 'erwin-mbp'}).displayName,
+          'erwin-mbp');
+      expect(_parse({'id': 'MAC'}).displayName, 'MAC');
+    });
+
+    test('displayName skips a "*" placeholder in device-name', () {
+      // Router's own synthetic placeholder for "unknown" — fall through.
+      expect(
+          _parse({'id': 'MAC', 'device-name': '*', 'host-name': 'hostname'})
+              .displayName,
+          'hostname');
+    });
+
+    test('radio getter: ethernet short-circuits to "Ethernet"', () {
+      expect(_parse({'id': 'MAC', 'connection-type': 'ethernet'}).radio,
+          'Ethernet');
+    });
+
+    test('radio getter: wifi with band + rssi reads "5g · 72%"', () {
+      expect(
+          _parse({
+            'id': 'MAC',
+            'connection-type': 'wifi',
+            'wifi-status': {'radio': '5g', 'rssi': 72},
+          }).radio,
+          '5g · 72%');
+    });
+
+    test('is5G reads the radioBand (not the SSID)', () {
+      expect(_parse({'id': 'M', 'wifi-status': {'radio': '5g'}}).is5G, isTrue);
+      expect(_parse({'id': 'M', 'wifi-status': {'radio': '2.4g'}}).is5G,
+          isFalse);
+    });
+
+    test('guest flag honored only when `guest: true` is set', () {
+      expect(_parse({'id': 'M', 'guest': true}).guest, isTrue);
+      expect(_parse({'id': 'M'}).guest, isFalse);
+      // non-boolean truthy value does not count — the router emits a real bool.
+      expect(_parse({'id': 'M', 'guest': 'true'}).guest, isFalse);
+    });
+
+    test('missing wifi-status does not crash', () {
+      final d = _parse({'id': 'MAC', 'connection-type': 'wifi'});
+      expect(d.radioBand, '');
+      expect(d.rssi, isNull);
+    });
+  });
+}
