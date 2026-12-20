@@ -103,19 +103,20 @@ class ZapiService {
   }
 
   Future<Map<String, dynamic>> _send(Map<String, dynamic> body) async {
-    // One retry on SASL not-authorized: /api/v1/my/info rotates the
-    // xmpp password on every call and sometimes our previous socket
-    // uses the pre-rotation value. Refresh and try again.
+    // Retry only on SASL auth failures (xmpp password rotates on
+    // every /api/v1/my/info call). Any *other* error — including
+    // reply timeout — must not retry: the write may have landed on
+    // the router and a blind resend duplicates it. This is why
+    // add-rule and friends used to create two records per tap.
     for (var attempt = 0; attempt < 2; attempt++) {
       final t = await _openTransport();
       try {
         return await t.send(body);
       } catch (e) {
         final s = e.toString();
-        final retriable = s.contains('not-authorized') ||
-            s.contains('SASL failed') ||
-            s.contains('xmpp_error');
-        if (!retriable || attempt == 1) rethrow;
+        final isAuthFailure = s.contains('not-authorized') ||
+            s.contains('SASL failed');
+        if (!isAuthFailure || attempt == 1) rethrow;
       } finally {
         await t.close();
       }
@@ -380,18 +381,19 @@ extension ZapiFeatures on ZapiService {
     int? serviceIndex,
     bool enable = true,
   }) async {
-    // Match the stock app's StructInputAddRule payload exactly:
-    // no internal-port, no service-index, no support-service. The
-    // router copies internal = external automatically and picks its
-    // own service-index. Extras triggered duplicate inserts with
-    // external-port=0 before.
+    // Match the stock app's `m8019c` path (add via RPC): sets
+    // enable / protocol / service / local-ip / external-port /
+    // internal-port. Deliberately omits external-port-end — the
+    // RPC path drops it. Earlier observations: when the router
+    // receives external-port *with* external-port-end it quietly
+    // discards both; without external-port-end it stores both ports.
     final input = <String, dynamic>{
       'enable': enable,
       'protocol': protocol,
       'service': service,
       'local-ip': localIp,
       'external-port': externalPort,
-      'external-port-end': externalPortEnd ?? externalPort,
+      'internal-port': internalPort,
     };
     await rpc('add-rule',
         'urn:zyxel:cpe:applications:zyxel-applications-nat-general',
