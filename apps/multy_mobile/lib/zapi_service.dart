@@ -502,7 +502,11 @@ class WifiBss {
       security: j['if-ssid:security']?.toString() ?? '',
       baseRadio: j['if-ssid:base-interface']?.toString() ?? '',
       ssidMode: j['if-ssid:ssid-mode']?.toString() ?? 'ap',
-      enabled: j['enabled'] == true,
+      // ietf-interfaces YANG emits `admin-status` as "up"/"down"
+      // (StructInterfaceElement in the stock app). Some firmware also
+      // adds a boolean `enabled` extension — honour either so we don't
+      // misread every SSID as disabled on a build that only has one.
+      enabled: j['admin-status']?.toString() == 'up' || j['enabled'] == true,
     );
   }
 }

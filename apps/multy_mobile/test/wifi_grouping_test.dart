@@ -3,6 +3,10 @@
 // last. The stock app and OpenMulty's WiFi screen both depend on
 // this ordering — reshuffling it mid-list looks like a bug on the
 // router's end.
+//
+// Also pins WifiBss.fromJson's admin-status parsing: ietf-interfaces
+// emits "up"/"down" strings, not a boolean `enabled` — reading the
+// wrong key made every network look disabled.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:multy_mobile/zapi_service.dart';
@@ -79,5 +83,36 @@ void main() {
     ]);
     expect(out, hasLength(1));
     expect(out.first.ssid, 'Home');
+  });
+
+  group('WifiBss.fromJson admin-status', () {
+    Map<String, dynamic> base({
+      String? adminStatus,
+      bool? legacyEnabled,
+    }) => <String, dynamic>{
+          'name': 'ath0',
+          'if-ssid:ssid': 'Home',
+          'if-ssid:base-interface': 'wifi0',
+          'if-ssid:security': 'WPA2-Personal',
+          'if-ssid:ssid-mode': 'ap',
+          ?'admin-status': adminStatus,
+          ?'enabled': legacyEnabled,
+        };
+
+    test('admin-status "up" → enabled: true', () {
+      expect(WifiBss.fromJson(base(adminStatus: 'up')).enabled, isTrue);
+    });
+
+    test('admin-status "down" → enabled: false', () {
+      expect(WifiBss.fromJson(base(adminStatus: 'down')).enabled, isFalse);
+    });
+
+    test('legacy boolean enabled: true still honored (firmware extension)', () {
+      expect(WifiBss.fromJson(base(legacyEnabled: true)).enabled, isTrue);
+    });
+
+    test('neither field present → enabled: false (safe default)', () {
+      expect(WifiBss.fromJson(base()).enabled, isFalse);
+    });
   });
 }

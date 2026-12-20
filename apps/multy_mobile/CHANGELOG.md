@@ -40,16 +40,24 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   the plain "OpenMulty" display text.
 
 ### Fixed
+- **WiFi `enabled` status now reads the real field.** `WifiBss.fromJson`
+  was looking for a boolean `enabled` that ietf-interfaces doesn't emit —
+  the actual field is `admin-status: "up"/"down"` (per the stock app's
+  `StructInterfaceElement`). Every SSID was parsing as disabled, which
+  flipped the WiFi list icons and the edit-dialog default. Now reads
+  `admin-status` first, with a boolean `enabled` fallback for firmware
+  that adds it as an extension.
 - Several snackbars rephrased to a warmer tone (no change in
   behaviour; chasing a design-director decision from the last
   branding pass).
 
 ### Tooling
 - **Unit tests** at `apps/multy_mobile/test/`: 12 cases for the
-  device classifier + 6 cases pinning `groupWifiBssByNetwork`
-  (SSID collapse across radios, band dedupe, enabled-OR, sort
-  order main/guest/backhaul, alphabetical fallback, empty-SSID
-  drop). All pass in under a second.
+  device classifier + 10 cases on WiFi (6 pinning
+  `groupWifiBssByNetwork` — SSID collapse across radios, band
+  dedupe, enabled-OR, sort order main/guest/backhaul, alphabetical
+  fallback, empty-SSID drop — and 4 pinning `WifiBss.fromJson`
+  admin-status parsing). All pass in under a second.
 - **GitHub Actions workflow** (`.github/workflows/flutter.yml`):
   pub get + `flutter analyze` + both unit suites + Android debug
   build on every push/PR touching the app or the zapi package.
