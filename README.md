@@ -58,7 +58,7 @@ To regain local control, in order from cheapest to costliest:
    file/flag). Until then, the fallback is a **factory reset followed by a
    cloud-free setup**.
 
-See [`docs/unlock.md`](docs/unlock.md) (to be written) for step-by-step
+See [`docs/unlock.md`](docs/unlock.md) for step-by-step
 guides.
 
 ## Build
