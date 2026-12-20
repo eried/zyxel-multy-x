@@ -212,6 +212,15 @@ class _MockSession {
       return _ok({root: const {}});
     }
 
+    // rpc add-rule / remove-rule on NAT general: apply the change to the
+    // cached `top` subtree so a port-forward add shows up on next reload
+    // and a delete actually disappears. Keeps the mock behaving like a
+    // dev-grade router, not a replay.
+    if (op == 'rpc' && (root == 'add-rule' || root == 'remove-rule')) {
+      _applyNatRuleMutation(rpc, root);
+      return _ok({root: {'status': 'SUCCESS'}});
+    }
+
     // get-config: prefer mutated state, fall back to the fixture file.
     final cached = state.get(root);
     if (cached != null) {
@@ -254,6 +263,54 @@ class _MockSession {
     final body = first[root];
     if (body is Map) return body.cast<String, dynamic>();
     return null;
+  }
+
+  /// Translate an add-rule / remove-rule RPC into a mutation of the
+  /// cached `top` subtree so port-forward CRUD is reflected on reload.
+  /// Seeds `top` from fixture if empty so the first write has a list
+  /// to extend.
+  void _applyNatRuleMutation(Map<String, dynamic> rpc, String kind) {
+    final input = ((rpc['params'] as Map?)?[kind] as Map?)?['input'];
+    if (input is! Map) return;
+    final cached = state.get('top') ?? _loadFixture('get-config', 'top');
+    final top = Map<String, dynamic>.from(cached ?? {});
+    final rules = <Map<String, dynamic>>[
+      for (final r in (top['port-forward-rules'] as List? ?? const []))
+        if (r is Map) Map<String, dynamic>.from(r)
+    ];
+    if (kind == 'add-rule') {
+      final maxIdx = rules.fold<int>(
+          0, (m, r) => (r['service-index'] as num?)?.toInt() ?? m) ;
+      rules.add({
+        'service-index': maxIdx + 1,
+        'service': input['service'] ?? '',
+        'protocol': input['protocol'] ?? 'TCP',
+        'external-port': input['external-port'] ?? 0,
+        'internal-port': input['internal-port'] ?? 0,
+        'local-ip': input['local-ip'] ?? '',
+        'enable': input['enable'] == true,
+      });
+    } else {
+      final idx = (input['index'] as num?)?.toInt();
+      rules.removeWhere((r) => (r['service-index'] as num?)?.toInt() == idx);
+    }
+    top['port-forward-rules'] = rules;
+    top.putIfAbsent('port-forward-enable', () => true);
+    state.put('top', top);
+  }
+
+  Map<String, dynamic>? _loadFixture(String op, String root) {
+    final f = File('$fixturesDir/$op.$root.json');
+    if (!f.existsSync()) return null;
+    try {
+      var body = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+      if (body.containsKey('data')) {
+        body = (body['data'] as Map).cast<String, dynamic>();
+      }
+      return body;
+    } catch (_) {
+      return null;
+    }
   }
 
   Map<String, dynamic> _ok(Map<String, dynamic> inner) => {
