@@ -15,6 +15,7 @@ import 'manage_screen.dart';
 import 'mesh_screen.dart';
 import 'openmulty_mark.dart';
 import 'parental_screen.dart';
+import 'router_history.dart';
 import 'signal_quality.dart';
 import 'ui_tokens.dart';
 import 'zapi_service.dart';
@@ -262,6 +263,9 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   String? _routerJid;
   final _routerCtrl = TextEditingController();
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  void _openRouterDrawer() => _scaffoldKey.currentState?.openDrawer();
 
   @override
   void initState() {
@@ -270,11 +274,24 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _initRouter() async {
+    await RouterHistoryStore.load();
     final saved = await _loadRouterJid();
     if (saved != null && mounted) {
       setState(() {
         _routerJid = saved;
         _routerCtrl.text = saved;
+      });
+      await RouterHistoryStore.touch(saved);
+    }
+  }
+
+  Future<void> _switchRouter(String jid) async {
+    await _saveRouterJid(jid);
+    await RouterHistoryStore.touch(jid);
+    if (mounted) {
+      setState(() {
+        _routerJid = jid;
+        _routerCtrl.text = jid;
       });
     }
   }
@@ -308,8 +325,7 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
     if (picked != null && picked.isNotEmpty) {
-      await _saveRouterJid(picked);
-      if (mounted) setState(() => _routerJid = picked);
+      await _switchRouter(picked);
     }
   }
 
@@ -346,12 +362,20 @@ class _HomeShellState extends State<HomeShell> {
 
     final service = ZapiService(session: widget.session, routerJid: jid);
     final screens = <Widget>[
-      SiteScreen(service: service, onEditRouter: _promptRouterJid, onLogout: widget.onLogout),
+      SiteScreen(service: service, onEditRouter: _openRouterDrawer, onLogout: widget.onLogout),
       MeshScreen(service: service),
       DevicesScreen(service: service),
       WifiScreen(service: service),
     ];
     return Scaffold(
+      key: _scaffoldKey,
+      drawer: RouterHistoryDrawer(
+        currentJid: jid,
+        onSwitch: _switchRouter,
+        onManage: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => RouterHistoryScreen(currentJid: jid))),
+        onAddRouter: _promptRouterJid,
+      ),
       body: Column(
         children: [
           ConnectivityBanner(service: service),
