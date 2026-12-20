@@ -60,7 +60,8 @@ class NativeXmppTransport implements ZapiTransport {
     try {
       return jsonDecode(raw) as Map<String, dynamic>;
     } catch (e) {
-      throw ZapiTransportError('reply was not JSON: ${raw.substring(0, 300)}', e);
+      final snip = raw.substring(0, raw.length < 300 ? raw.length : 300);
+      throw ZapiTransportError('reply was not JSON: $snip', e);
     }
   }
 

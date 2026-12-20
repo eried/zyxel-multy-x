@@ -100,7 +100,10 @@ void main() {
     expect(cdataStart, greaterThan(0));
     final cdataEnd = msg.indexOf(']]>', cdataStart);
     final payload = msg.substring(cdataStart + 6, cdataEnd);
-    final decoded = jsonDecode(payload);
-    expect(decoded['status'], 'SUCCESS');
+    final decoded = jsonDecode(payload) as Map<String, dynamic>;
+    final rr = decoded['rpc-reply'] as Map;
+    expect(rr['status'], 'SUCCESS');
+    // edit-config with no fixture surfaces an empty inner for the root.
+    expect((rr['data'] as List).first, isA<Map>());
   });
 }

@@ -88,6 +88,36 @@ class _BootstrapState extends State<_Bootstrap> {
   }
 
   Future<void> _load() async {
+    // Mock mode: skip the sign-in gate and synthesize a placeholder
+    // session so a dev build can reach HomeShell with no MyZyxel
+    // credentials at all. ZapiService also honours MOCK_HOST and
+    // routes writes through the local mock_zyxel instead of the
+    // cloud, so nothing actually touches Zyxel's servers.
+    const mockHost = String.fromEnvironment('MOCK_HOST');
+    if (mockHost.isNotEmpty) {
+      await _saveRouterJid('mock@mock.zyxel.local/device');
+      setState(() {
+        _session = CloudSession(
+          tokens: AccessTokens(
+              accessToken: 'mock',
+              refreshToken: 'mock',
+              expiresIn: 3600,
+              createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+              tokenType: 'bearer'),
+          uuid: 'mock-uuid',
+          account: CloudAccountInfo(
+              cloudId: 'mock',
+              email: 'mock@mock.local',
+              authenticationToken: 'mock',
+              xmppJid: 'mock@mock.zyxel.local',
+              xmppPassword: 'mock',
+              xmppIpAddresses: const []),
+          savedAt: DateTime.now(),
+        );
+        _loaded = true;
+      });
+      return;
+    }
     final f = await _sessionFile();
     final s = await CloudSession.load(file: f);
     if (!mounted) return;

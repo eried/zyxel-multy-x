@@ -160,13 +160,17 @@ class _MockSession {
     }
     final reply = _route(body);
     final encoded = const JsonEncoder().convert(reply);
+    // Real Zyxel replies put the JSON in <value>…</value> with the
+    // standard XML entities escaped — no CDATA. The Kotlin bridge
+    // runs htmlUnescape on the captured group, so mirror that so a
+    // mock reply round-trips the same way.
     _write(
       "<message from='${_xmlEscape(from)}' to='${_xmlEscape(_jid)}' type='normal'>"
       "<thread>${_xmlEscape(thread)}</thread>"
       "<x xmlns='jabber:x:data' type='result'>"
       "<title>app_recv_data_model</title>"
       "<field type='text-single' var='data_model'>"
-      "<value><![CDATA[$encoded]]></value></field>"
+      "<value>${_xmlEscape(encoded)}</value></field>"
       "<field type='hidden' var='total'><value>1</value></field>"
       "<field type='hidden' var='number'><value>1</value></field>"
       "</x></message>",
@@ -174,38 +178,62 @@ class _MockSession {
   }
 
   /// Decide what the fake router sends back. Writes default to a success
-  /// envelope; reads look up `fixtures/<op>.<root>.json`. The lookup key
-  /// is (operation, root), matching the real router's addressing — so a
-  /// captured fixture is a drop-in replay.
+  /// envelope; reads look up `fixtures/<op>.<root>.json` and surface its
+  /// contents under `data[0][<root>]`. The lookup key is (operation,
+  /// root), matching the real router's addressing — so a captured
+  /// fixture is a drop-in replay. Every reply is wrapped in an
+  /// `rpc-reply` envelope because that is what ZapiService._unwrapGet
+  /// expects.
   Map<String, dynamic> _route(Map<String, dynamic> body) {
     final rpc = (body['rpc'] as Map?)?.cast<String, dynamic>();
     if (rpc == null) {
-      return {'status': 'SUCCESS'};
+      return _ok(const {});
     }
     final op = (rpc['operation'] ?? '').toString();
     final root = _firstRoot(rpc);
     final fixture = File('$fixturesDir/$op.$root.json');
+    Map<String, dynamic>? fixtureBody;
     if (fixture.existsSync()) {
       try {
-        return jsonDecode(fixture.readAsStringSync())
+        fixtureBody = jsonDecode(fixture.readAsStringSync())
             as Map<String, dynamic>;
       } catch (e) {
         stderr.writeln('bad fixture ${fixture.path}: $e');
       }
+    } else {
+      stderr.writeln('no fixture for $op.$root — synthesising empty');
     }
-    // Writes with no fixture: the real router usually replies with just
-    // status SUCCESS, which is what callers key on. Reads are surfaced
-    // as an empty object so screens render their empty state.
-    if (op == 'edit-config' || op == 'rpc') {
-      return {'status': 'SUCCESS'};
+    // Fixture file may carry just the subtree (the preferred shape: no
+    // envelope cruft) or the full response. Peel the envelope off if
+    // present, then re-wrap uniformly so callers see one shape.
+    if (fixtureBody != null && fixtureBody.containsKey('data')) {
+      fixtureBody = (fixtureBody['data'] as Map?)?.cast<String, dynamic>() ??
+          fixtureBody;
     }
-    stderr.writeln('no fixture for $op.$root, returning {}');
-    return const {};
+    return _ok({root: fixtureBody ?? const {}});
   }
+
+  Map<String, dynamic> _ok(Map<String, dynamic> inner) => {
+        'rpc-reply': {
+          'status': 'SUCCESS',
+          'data': [inner],
+        }
+      };
 
   String _firstRoot(Map<String, dynamic> rpc) {
     final params = (rpc['params'] as Map?)?.cast<String, dynamic>();
-    final config = params?['config'];
+    if (params == null) return 'unknown';
+    // get-config path: params.filter[0].root
+    final filter = params['filter'];
+    if (filter is List && filter.isNotEmpty) {
+      final first = filter.first;
+      if (first is Map) {
+        final r = first['root']?.toString();
+        if (r != null) return r;
+      }
+    }
+    // edit-config path: params.config[0].root
+    final config = params['config'];
     if (config is List && config.isNotEmpty) {
       final first = config.first;
       if (first is Map) {
@@ -216,6 +244,9 @@ class _MockSession {
         }
       }
     }
+    // rpc path: params.root
+    final r = params['root']?.toString();
+    if (r != null) return r;
     return 'unknown';
   }
 

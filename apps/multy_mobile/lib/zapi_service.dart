@@ -58,6 +58,30 @@ class ZapiService {
   Future<ZapiTransport> _openTransport() async {
     final override = transportOverride;
     if (override != null) return override();
+    // MOCK_HOST / MOCK_PORT come from --dart-define and route the
+    // Kotlin bridge at a local mock_zyxel instance in plain text.
+    // The real cloud path (xmpp.zyxel.com:443 + AES256-SHA) stays the
+    // only path a production build ever takes — the defines just
+    // don't fire. When MOCK_HOST is set we also skip the cloud auth
+    // refresh so the dev build runs with no MyZyxel credentials at
+    // all; placeholder user/password/token/cloudId are fine because
+    // the mock accepts anything.
+    const mockHost = String.fromEnvironment('MOCK_HOST');
+    const mockPort = int.fromEnvironment('MOCK_PORT', defaultValue: 0);
+    final bool mockMode = mockHost.isNotEmpty;
+
+    if (mockMode) {
+      return NativeXmppTransport(
+        username: 'mock',
+        password: 'mock',
+        routerJid: routerJid,
+        authenticationToken: 'mock',
+        cloudId: 'mock',
+        mockHost: mockHost,
+        mockPort: mockPort == 0 ? null : mockPort,
+      );
+    }
+
     // Zyxel rotates both xmpp password and authentication_token on every
     // /api/v1/my/info call, and the router validates against the live
     // tokens — refresh before every request.
@@ -69,20 +93,12 @@ class ZapiService {
     auth.close();
     session.account = account;
     await session.save(file: await _sessionFile());
-    // MOCK_HOST / MOCK_PORT come from --dart-define and route the
-    // Kotlin bridge at a local mock_zyxel instance in plain text. The
-    // real cloud path (xmpp.zyxel.com:443 + AES256-SHA) stays the only
-    // path a production build ever takes — the defines just don't fire.
-    const mockHost = String.fromEnvironment('MOCK_HOST');
-    const mockPort = int.fromEnvironment('MOCK_PORT', defaultValue: 0);
     return NativeXmppTransport(
       username: account.xmppJid.split('@').first,
       password: account.xmppPassword,
       routerJid: routerJid,
       authenticationToken: account.authenticationToken,
       cloudId: account.cloudId,
-      mockHost: mockHost.isEmpty ? null : mockHost,
-      mockPort: mockPort == 0 ? null : mockPort,
     );
   }
 
