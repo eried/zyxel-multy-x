@@ -2,8 +2,12 @@
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
   <background android:drawable="@color/ic_launcher_background"/>
   <foreground>
+      <!-- Content must fit inside the central 66% safe zone; Android's
+           round launcher mask (Pixel) crops everything outside. 16%
+           inset was too small: "OPEN" was clipped off the top. 22%
+           shrinks content into the safe circle with a hair of margin. -->
       <inset
           android:drawable="@drawable/ic_launcher_foreground"
-          android:inset="16%" />
+          android:inset="22%" />
   </foreground>
 </adaptive-icon>
