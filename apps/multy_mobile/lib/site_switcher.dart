@@ -186,7 +186,9 @@ class SiteSwitcherSheet extends StatelessWidget {
                     isCurrent: sorted[i].jid == currentJid,
                     onTap: () => onSwitch(sorted[i].jid),
                     onRename: () => _rename(ctx, sorted[i]),
-                    onRemove: () => _confirmRemove(ctx, sorted[i]),
+                    onRemove: sorted[i].jid == currentJid
+                        ? null
+                        : () => _confirmRemove(ctx, sorted[i]),
                   ),
                 ),
               ),
@@ -238,14 +240,6 @@ class SiteSwitcherSheet extends StatelessWidget {
 
   Future<void> _confirmRemove(
       BuildContext ctx, RouterHistoryEntry e) async {
-    if (e.jid == currentJid) {
-      ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
-        content: Text(
-            'Switch to another router before removing this one.'),
-        duration: Duration(seconds: 3),
-      ));
-      return;
-    }
     final ok = await showDialog<bool>(
       context: ctx,
       builder: (d) => AlertDialog(
@@ -282,7 +276,7 @@ class _RouterTile extends StatelessWidget {
   final bool isCurrent;
   final VoidCallback onTap;
   final VoidCallback onRename;
-  final VoidCallback onRemove;
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -309,11 +303,12 @@ class _RouterTile extends StatelessWidget {
         icon: Icon(Icons.more_vert, color: cs.onSurfaceVariant),
         onSelected: (v) {
           if (v == 'rename') onRename();
-          if (v == 'remove') onRemove();
+          if (v == 'remove') onRemove?.call();
         },
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'rename', child: Text('Rename')),
-          PopupMenuItem(value: 'remove', child: Text('Remove')),
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'rename', child: Text('Rename')),
+          if (onRemove != null)
+            const PopupMenuItem(value: 'remove', child: Text('Remove')),
         ],
       ),
       onTap: isCurrent ? null : onTap,
