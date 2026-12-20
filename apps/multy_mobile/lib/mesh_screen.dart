@@ -207,16 +207,7 @@ class _MeshScreenState extends State<MeshScreen> {
         ],
       ),
       body: _error != null
-          ? Padding(
-              padding: const EdgeInsets.all(16),
-              child: Card(
-                color: Theme.of(context).colorScheme.errorContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: SelectableText(_error!),
-                ),
-              ),
-            )
+          ? _MeshErrorView(error: _error!, onRetry: _refresh)
           : _system == null
               ? const Center(child: CircularProgressIndicator())
               : Stack(
@@ -442,6 +433,83 @@ class _MeshScreenState extends State<MeshScreen> {
                 style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13))),
         Expanded(child: SelectableText(v.isEmpty ? '-' : v)),
       ]),
+    );
+  }
+}
+
+/// Friendly, compact failure state. The old version dumped the raw
+/// ZapiTransportError toString, including a full Kotlin/Java stacktrace
+/// from the native bridge, into a SelectableText that filled the screen.
+/// Now: a short headline the user can act on, a quiet "Details" expand
+/// for the developer, and a Retry button.
+class _MeshErrorView extends StatelessWidget {
+  const _MeshErrorView({required this.error, required this.onRetry});
+  final String error;
+  final VoidCallback onRetry;
+
+  String get _headline {
+    final e = error.toLowerCase();
+    if (e.contains('failed to connect') ||
+        e.contains('sockettimeout') ||
+        e.contains('connection refused')) {
+      return "Can't reach the router.";
+    }
+    if (e.contains('authentication') || e.contains('sasl')) {
+      return 'Router refused the login.';
+    }
+    if (e.contains('timeout')) {
+      return 'Router took too long to answer.';
+    }
+    return "Something went wrong talking to the router.";
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(Icons.cloud_off, size: 48, color: c.onSurfaceVariant),
+            const SizedBox(height: 16),
+            Text(_headline,
+                style: Theme.of(context).textTheme.titleMedium,
+                textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Text('Check the Wi-Fi and try again.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: c.onSurfaceVariant),
+                textAlign: TextAlign.center),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retry'),
+            ),
+            const SizedBox(height: 12),
+            ExpansionTile(
+              title: Text('Details',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: c.onSurfaceVariant)),
+              collapsedBackgroundColor: Colors.transparent,
+              backgroundColor: Colors.transparent,
+              childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              children: [
+                SelectableText(
+                  error,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: c.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

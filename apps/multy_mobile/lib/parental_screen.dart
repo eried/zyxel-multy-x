@@ -162,7 +162,7 @@ class _ParentalControlScreenState extends State<ParentalControlScreen> {
                       ),
                       title: Text(d.displayName),
                       subtitle: Text(
-                          '${d.ipv4.isEmpty ? '—' : d.ipv4} · ${d.mac}'),
+                          '${d.ipv4.isEmpty ? '-' : d.ipv4} · ${d.mac}'),
                       onTap: () => Navigator.pop(ctx, d),
                     );
                   },
