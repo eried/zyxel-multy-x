@@ -466,31 +466,35 @@ class _MeshErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Icon(Icons.cloud_off, size: 48, color: c.onSurfaceVariant),
-            const SizedBox(height: 16),
-            Text(_headline,
-                style: Theme.of(context).textTheme.titleMedium,
-                textAlign: TextAlign.center),
-            const SizedBox(height: 8),
-            Text('Check the Wi-Fi and try again.',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: c.onSurfaceVariant),
-                textAlign: TextAlign.center),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
-            ),
-            const SizedBox(height: 12),
-            ExpansionTile(
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(Icons.cloud_off, size: 48, color: c.onSurfaceVariant),
+          const SizedBox(height: 16),
+          Text(_headline,
+              style: Theme.of(context).textTheme.titleMedium,
+              textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          Text('Check the Wi-Fi and try again.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: c.onSurfaceVariant),
+              textAlign: TextAlign.center),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Retry'),
+          ),
+          const SizedBox(height: 12),
+          Theme(
+            // Hide the ExpansionTile's default dividers so the collapsed
+            // row sits flush with the retry button above it.
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
               title: Text('Details',
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
                       color: c.onSurfaceVariant)),
@@ -507,8 +511,8 @@ class _MeshErrorView extends StatelessWidget {
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
