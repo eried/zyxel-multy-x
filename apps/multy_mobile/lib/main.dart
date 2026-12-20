@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show FontFeature;
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
@@ -763,16 +762,6 @@ class _SiteScreenState extends State<SiteScreen> {
     );
   }
 
-  Widget _kv(String k, String v) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(children: [
-        SizedBox(width: 110, child: Text(k, style: TextStyle(color: cs.onSurfaceVariant))),
-        Expanded(child: SelectableText(v.isEmpty ? '-' : v)),
-      ]),
-    );
-  }
 }
 
 // ───── Devices ──────────────────────────────────────────────────────────────

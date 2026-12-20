@@ -449,7 +449,6 @@ class _MeshScreenState extends State<MeshScreen> {
 class _MeshPalette {
   static const canvas = Color(0xFFF5F6FA);       // soft off-white
   static const surface = Color(0xFFFFFFFF);
-  static const stroke = Color(0xFFE2E6EF);       // hairline
   static const label = Color(0xFF475569);        // slate-600
   static const muted = Color(0xFF94A3B8);        // slate-400
 
@@ -462,8 +461,7 @@ class _MeshPalette {
   static const band24 = Color(0xFF64748B);       // slate-500
   static const bandEth = Color(0xFF334155);      // slate-700
 
-  // Client badges: light fill with the accent for icon + border.
-  static const clientFill = Color(0xFFF1F3F9);
+  // Client badges: accent for icon + hairline border.
   static const clientBorder = Color(0xFFCBD5E1);
   static const online = Color(0xFF22C55E);
 }
