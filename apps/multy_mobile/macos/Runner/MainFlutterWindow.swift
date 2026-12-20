@@ -9,6 +9,8 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    XmppBridge.register(
+      with: flutterViewController.registrar(forPlugin: "MultyXmppBridge"))
 
     super.awakeFromNib()
   }
