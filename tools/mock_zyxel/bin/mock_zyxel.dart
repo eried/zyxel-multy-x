@@ -26,15 +26,23 @@ import 'dart:io';
 ///   dart run tools/mock_zyxel/bin/mock_zyxel.dart --port 5222
 Future<void> main(List<String> args) async {
   final port = _intArg(args, '--port', 5222);
-  final fixturesDir = _strArg(
-      args, '--fixtures', 'tools/mock_zyxel/fixtures');
+  // Default to `<script>/../fixtures` so `dart run` works from any CWD.
+  // Previously the default was CWD-relative and silently resolved to
+  // nothing when launched from `tools/mock_zyxel/`.
+  final scriptDir =
+      File.fromUri(Platform.script).parent.parent.path.replaceAll('\\', '/');
+  final fixturesDir =
+      _strArg(args, '--fixtures', '$scriptDir/fixtures');
   // Bind to any IPv4 so an Android device on the same LAN can reach it.
   // Loopback-only was fine for the dart test but blocks the HTC.
   final server = await ServerSocket.bind(InternetAddress.anyIPv4, port);
   stderr.writeln('mock_zyxel listening on ${server.address.address}:$port');
   stderr.writeln('fixtures from: $fixturesDir');
+  // Shared mutable state across sessions so a write in one session is
+  // visible to a read in the next. Resets on restart.
+  final state = _MutableState(fixturesDir);
   await for (final client in server) {
-    _MockSession(client, fixturesDir).run();
+    _MockSession(client, fixturesDir, state).run();
   }
 }
 
@@ -51,9 +59,10 @@ String _strArg(List<String> args, String flag, String fallback) {
 }
 
 class _MockSession {
-  _MockSession(this.socket, this.fixturesDir);
+  _MockSession(this.socket, this.fixturesDir, this.state);
   final Socket socket;
   final String fixturesDir;
+  final _MutableState state;
   final _buf = StringBuffer();
   bool _bound = false;
   String _jid = 'anon@mock.zyxel.local/x';
@@ -191,6 +200,24 @@ class _MockSession {
     }
     final op = (rpc['operation'] ?? '').toString();
     final root = _firstRoot(rpc);
+
+    // edit-config: remember the new subtree keyed by root so subsequent
+    // get-config returns it (DHCP delete actually shrinks the list on
+    // reload, port-forward add actually shows up on reload, etc).
+    if (op == 'edit-config') {
+      final newSubtree = _editSubtree(rpc, root);
+      if (newSubtree != null) {
+        state.put(root, newSubtree);
+      }
+      return _ok({root: const {}});
+    }
+
+    // get-config: prefer mutated state, fall back to the fixture file.
+    final cached = state.get(root);
+    if (cached != null) {
+      return _ok({root: cached});
+    }
+
     final fixture = File('$fixturesDir/$op.$root.json');
     Map<String, dynamic>? fixtureBody;
     if (fixture.existsSync()) {
@@ -210,7 +237,23 @@ class _MockSession {
       fixtureBody = (fixtureBody['data'] as Map?)?.cast<String, dynamic>() ??
           fixtureBody;
     }
+    // Seed the cache so the first get-config result stays stable across
+    // reloads until the next edit-config.
+    if (fixtureBody != null) state.put(root, fixtureBody);
     return _ok({root: fixtureBody ?? const {}});
+  }
+
+  /// Pull the payload the client wrote out of an edit-config stanza:
+  ///   params.config[0].<root>  →  the subtree the router would apply.
+  Map<String, dynamic>? _editSubtree(Map<String, dynamic> rpc, String root) {
+    final params = (rpc['params'] as Map?)?.cast<String, dynamic>();
+    final config = params?['config'];
+    if (config is! List || config.isEmpty) return null;
+    final first = config.first;
+    if (first is! Map) return null;
+    final body = first[root];
+    if (body is Map) return body.cast<String, dynamic>();
+    return null;
   }
 
   Map<String, dynamic> _ok(Map<String, dynamic> inner) => {
@@ -313,4 +356,18 @@ class _Stanza {
   _Stanza(this.text, this.end);
   final String text;
   final int end;
+}
+
+/// In-memory keyed state so writes in one session are visible to reads
+/// in the next. Lives for the lifetime of the mock process; no disk.
+class _MutableState {
+  _MutableState(this.fixturesDir);
+  final String fixturesDir;
+  final _byRoot = <String, Map<String, dynamic>>{};
+
+  Map<String, dynamic>? get(String root) => _byRoot[root];
+
+  void put(String root, Map<String, dynamic> value) {
+    _byRoot[root] = value;
+  }
 }

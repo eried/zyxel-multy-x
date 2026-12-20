@@ -95,15 +95,25 @@ void main() {
     expect(out.toString(), contains('<bind'));
     expect(out.toString(), contains('<jid>'));
     // Reply carries the SUCCESS envelope for the edit-config write.
+    // Real Zyxel escapes the JSON inside <value>…</value>; mirror that.
     final msg = out.toString();
-    final cdataStart = msg.indexOf('CDATA[');
-    expect(cdataStart, greaterThan(0));
-    final cdataEnd = msg.indexOf(']]>', cdataStart);
-    final payload = msg.substring(cdataStart + 6, cdataEnd);
+    final valRe = RegExp(
+        r"var=['\x22]data_model['\x22][^>]*>\s*<value>(.*?)</value>",
+        dotAll: true);
+    final m = valRe.firstMatch(msg);
+    expect(m, isNotNull);
+    final escaped = m!.group(1)!;
+    final payload = escaped
+        .replaceAll('&quot;', '"')
+        .replaceAll('&apos;', "'")
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&amp;', '&');
     final decoded = jsonDecode(payload) as Map<String, dynamic>;
     final rr = decoded['rpc-reply'] as Map;
     expect(rr['status'], 'SUCCESS');
-    // edit-config with no fixture surfaces an empty inner for the root.
-    expect((rr['data'] as List).first, isA<Map>());
+    // edit-config now echoes back the root with an empty inner.
+    final data = (rr['data'] as List).first as Map;
+    expect(data.containsKey('lan'), isTrue);
   });
 }
