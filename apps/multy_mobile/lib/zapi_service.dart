@@ -83,13 +83,24 @@ class ZapiService {
   }
 
   /// edit-config: write a module. `config` is whatever goes under `<root>: ...`.
+  ///
+  /// `op` defaults to `merge` — the router keeps fields you don't send and
+  /// overwrites those you do. Pass `"replace"` when you need the wire value
+  /// to become the full new state of the subtree (for example to delete an
+  /// item from a list by sending the shorter list); `edit-config-operation`
+  /// sits on `rpc`, matching `StructRpc` in the stock APK.
   Future<Map<String, dynamic>> editConfig(
-      String root, String namespace, Map<String, dynamic> config) async {
+    String root,
+    String namespace,
+    Map<String, dynamic> config, {
+    String op = 'merge',
+  }) async {
     final body = {
       'rpc': {
         'xmlns': 'urn:ietf:params:xml:ns:netconf:base:1.0',
         'message-id': DateTime.now().millisecondsSinceEpoch ~/ 1000,
         'operation': 'edit-config',
+        if (op != 'merge') 'edit-config-operation': op,
         'params': {
           'target': 'running',
           'error-option': 'stop-on-error',
@@ -375,36 +386,50 @@ extension ZapiFeatures on ZapiService {
     ];
   }
 
-  /// Add (or update) one reservation. Setting `enabled: false` is Zyxel's
-  /// convention for remove. Returns the raw router reply so the UI can
-  /// render an exact status line instead of assuming success - the first
-  /// attempt against this router silently refused to persist and the
-  /// vanilla success check never caught it.
+  /// Add or remove one DHCP reservation.
+  ///
+  /// The stock Multy app does this by reading the whole StructLan,
+  /// mutating `network[0].opmode.case_Router.static-dhcp.static-dhcp-table[]`
+  /// (append `{mac, ip}` to add; drop the matching entry to remove), then
+  /// `edit-config` on the `lan` namespace writing the full tree back.
+  /// See `research/jadx-out/.../DetailEndDeviceInfoFragment.java:1200-1208`
+  /// and `StructStaticDhcpTableElement.java` — the only two JSON keys that
+  /// the router accepts on this table are `mac` and `ip`.
+  ///
+  /// Our earlier attempt (`add-one-static-ip` RPC with `mac-addr`/`ipv4-addr`
+  /// /`is-static-ip`) was accepted at the transport layer but silently
+  /// discarded by the router — none of those field names are real.
   Future<Map<String, dynamic>> setDhcpReservation({
     required String mac,
     required String ipv4,
     bool enabled = true,
   }) async {
-    final input = {
-      'input': {
-        'mac-addr': mac.toLowerCase(),
-        'ipv4-addr': ipv4,
-        'is-static-ip': enabled,
-      }
-    };
-    final body = {
-      'rpc': {
-        'xmlns': 'urn:ietf:params:xml:ns:netconf:base:1.0',
-        'message-id': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-        'operation': 'rpc',
-        'params': {
-          'add-one-static-ip': input,
-          'xmlns': 'urn:zyxel:cpe:applications:zyxel-applications-dhcp-server',
-          'root': 'add-one-static-ip',
-        },
+    final normMac = mac.toLowerCase();
+    final current = await fetchDhcpReservations();
+    final next = <Map<String, dynamic>>[
+      for (final r in current)
+        if (r.mac.toLowerCase() != normMac) {'mac': r.mac, 'ip': r.ip},
+      if (enabled) {'mac': normMac, 'ip': ipv4},
+    ];
+    final reply = await editConfig(
+      'lan',
+      'urn:zyxel:cpe:system:zyxel-system-lan-profile',
+      {
+        'network': [
+          {
+            'opmode': {
+              'case_Router': {
+                'static-dhcp': {'static-dhcp-table': next},
+              }
+            }
+          }
+        ]
       },
-    };
-    final reply = await _send(body);
+      // 'replace' so the router treats `next` as the full new table —
+      // under the default merge, removing an element has no effect
+      // (the router keeps the rows we no longer send).
+      op: 'replace',
+    );
     final rr = reply['rpc-reply'];
     if (rr is Map && rr['rpc-error'] is Map) {
       final err = rr['rpc-error'] as Map;
