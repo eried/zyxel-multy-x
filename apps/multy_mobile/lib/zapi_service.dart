@@ -258,6 +258,16 @@ extension ZapiFeatures on ZapiService {
   Future<Map<String, dynamic>?> probeUpnp() => _probeConfig(
       'top', 'urn:zyxel:cpe:applications:zyxel-applications-upnp');
 
+  /// Flip the IPv4 firewall master switch. The read side exposes
+  /// enable-firewall; the write just sends that one field via
+  /// edit-config - no other keys needed (verified against the stock
+  /// app's FirewallFragment payload).
+  Future<void> setFirewallEnabled(bool enabled) async {
+    await editConfig('firewall',
+        'urn:zyxel:cpe:applications:zyxel-applications-ipv4-firewall',
+        {'enable-firewall': enabled});
+  }
+
   Future<Map<String, dynamic>?> _probeConfig(String root, String ns) async {
     // Returns the parsed config on success; throws on failure so the
     // UI can surface the actual error (missing module, ACL refusal,

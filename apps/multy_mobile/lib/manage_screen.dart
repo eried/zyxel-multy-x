@@ -87,8 +87,7 @@ class _ManageScreenState extends State<ManageScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            _tile('firewall', Icons.security, 'Firewall',
-                _firewallSubtitle(_results['firewall'])),
+            _firewallTile(),
             _tile('qos', Icons.network_check, 'Traffic / QoS',
                 _resultSubtitle(_results['qos'],
                     ok: 'Configured', missing: 'Not exposed')),
@@ -115,6 +114,93 @@ class _ManageScreenState extends State<ManageScreen> {
         ),
       ),
     );
+  }
+
+  // The Firewall row stays as a tile for layout parity, but its
+  // trailing control is a Switch bound to enable-firewall so the
+  // user can flip it without diving into the raw-JSON sheet.
+  Widget _firewallTile() {
+    final r = _results['firewall'];
+    final enabled = r?.ok == true;
+    final bool? current = enabled ? _firewallEnabled(r!.body!) : null;
+    return Card(
+      child: ListTile(
+        leading: Icon(Icons.security,
+            color: enabled ? Theme.of(context).colorScheme.primary : Colors.grey),
+        title: const Text('Firewall'),
+        subtitle: Text(_firewallSubtitle(r),
+            style: TextStyle(
+                color: enabled ? null : Colors.grey, fontSize: 12)),
+        trailing: r == null
+            ? const SizedBox(
+                width: 20, height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : (enabled
+                ? Switch(
+                    value: current ?? false,
+                    onChanged: _firewallBusy ? null : _toggleFirewall,
+                  )
+                : Icon(Icons.block, color: Colors.grey.shade400, size: 20)),
+        onTap: enabled ? () => _showRaw('Firewall', r!.body!) : null,
+      ),
+    );
+  }
+
+  bool? _firewallEnabled(Map<String, dynamic> body) {
+    final v = body['enable-firewall'];
+    if (v is bool) return v;
+    return null;
+  }
+
+  bool _firewallBusy = false;
+  Future<void> _toggleFirewall(bool next) async {
+    final current = _firewallEnabled(_results['firewall']!.body!);
+    if (current == next) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(next ? 'Enable firewall?' : 'Disable firewall?'),
+        content: Text(next
+            ? 'The router will start enforcing its IPv4 firewall rules.'
+            : 'The router will stop enforcing IPv4 firewall rules. Only turn this off if you know why.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+            style: next ? null : FilledButton.styleFrom(
+                backgroundColor: Theme.of(ctx).colorScheme.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(next ? 'Enable' : 'Disable'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _firewallBusy = true);
+    try {
+      await widget.service.setFirewallEnabled(next);
+      await Future.delayed(const Duration(milliseconds: 1500));
+      if (!mounted) return;
+      final fresh = await widget.service.probeFirewall();
+      if (!mounted) return;
+      setState(() {
+        _firewallBusy = false;
+        _results['firewall'] =
+            _ProbeResult(ok: fresh != null, body: fresh, error: null);
+      });
+      final landed = _firewallEnabled(fresh ?? const {}) == next;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(landed
+            ? (next ? 'Firewall enabled' : 'Firewall disabled')
+            : 'Router accepted the change but enable-firewall still reads ${_firewallEnabled(fresh ?? const {})}. Tap refresh.'),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _firewallBusy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Firewall change failed: $e')));
+    }
   }
 
   Widget _tile(String key, IconData icon, String title, String subtitle) {
