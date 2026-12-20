@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -42,10 +44,33 @@ class _MeshScreenState extends State<MeshScreen> {
   // Set by the world when it layouts; used by the "fit" action.
   final GlobalKey<_MeshWorldState> _worldKey = GlobalKey<_MeshWorldState>();
 
+  // The signal legend auto-hides so the mesh canvas is not permanently
+  // obscured. Any pointer event (tap, pan, pinch) shows it; a timer
+  // fades it back out after a short idle window.
+  final ValueNotifier<bool> _legendVisible = ValueNotifier<bool>(true);
+  Timer? _legendTimer;
+
+  void _pokeLegend() {
+    _legendTimer?.cancel();
+    if (!_legendVisible.value) _legendVisible.value = true;
+    _legendTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) _legendVisible.value = false;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     _refresh();
+    // Show on first paint, then let the idle timer fade it out.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _pokeLegend());
+  }
+
+  @override
+  void dispose() {
+    _legendTimer?.cancel();
+    _legendVisible.dispose();
+    super.dispose();
   }
 
   Future<void> _refresh() async {
@@ -213,16 +238,24 @@ class _MeshScreenState extends State<MeshScreen> {
               ? const Center(child: CircularProgressIndicator())
               : Stack(
                   children: [
-                    _MeshWorld(
-                      key: _worldKey,
-                      system: _system!,
-                      extenders: _extenders ?? const [],
-                      devices: _filteredDevices(),
-                      onTapNode: _openSheet,
+                    // Any pointer activity on the canvas reveals the
+                    // legend; Listener fires before children so the
+                    // world's own gestures still work.
+                    Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerDown: (_) => _pokeLegend(),
+                      onPointerMove: (_) => _pokeLegend(),
+                      child: _MeshWorld(
+                        key: _worldKey,
+                        system: _system!,
+                        extenders: _extenders ?? const [],
+                        devices: _filteredDevices(),
+                        onTapNode: _openSheet,
+                      ),
                     ),
-                    const Positioned(
+                    Positioned(
                       left: 12, right: 12, bottom: 12,
-                      child: _SignalLegend(),
+                      child: _SignalLegend(visible: _legendVisible),
                     ),
                   ],
                 ),
@@ -1422,50 +1455,70 @@ class _MeshPainter extends CustomPainter {
 
 // Four colored dots in a pill. Reads straight from signalBands in
 // signal_quality.dart so the legend can't drift from the thresholds
-// the mesh canvas actually paints with.
+// the mesh canvas actually paints with. Appears on interaction and
+// fades out after `fadeAfter` of idle, so the mesh canvas is not
+// obscured by a permanent legend.
 class _SignalLegend extends StatelessWidget {
-  const _SignalLegend();
+  const _SignalLegend({required this.visible});
+
+  final ValueListenable<bool> visible;
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final items = [
       for (final s in signalBands) (s.color, s.label),
     ];
     return IgnorePointer(
       child: Align(
         alignment: Alignment.bottomCenter,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.9),
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x14000000),
-                blurRadius: 8,
-                offset: Offset(0, 2),
-              ),
-            ],
+        child: ValueListenableBuilder<bool>(
+          valueListenable: visible,
+          builder: (ctx, show, child) => AnimatedOpacity(
+            opacity: show ? 1 : 0,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            child: child,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < items.length; i++) ...[
-                if (i > 0) const SizedBox(width: 12),
-                Container(
-                  width: 10, height: 10,
-                  decoration: BoxDecoration(
-                    color: items[i].$1,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  items[i].$2,
-                  style: Theme.of(context).textTheme.labelSmall,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              // surfaceContainerHigh is tuned for both light and dark; the
+              // earlier `surface * 0.9` was nearly invisible on dark mode.
+              color: cs.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: cs.outlineVariant, width: 0.5),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x1F000000),
+                  blurRadius: 10,
+                  offset: Offset(0, 2),
                 ),
               ],
-            ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < items.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 12),
+                  Container(
+                    width: 10, height: 10,
+                    decoration: BoxDecoration(
+                      color: items[i].$1,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    items[i].$2,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: cs.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

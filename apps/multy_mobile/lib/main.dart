@@ -1565,6 +1565,7 @@ class _WifiScreenState extends State<WifiScreen> {
                 ),
                 if (n.isGuest) const Chip(label: Text('guest')),
                 if (n.isBackhaul) const Chip(label: Text('mesh')),
+                if (!n.isBackhaul) const SizedBox(width: 8),
                 if (!n.isBackhaul) const Icon(Icons.edit, size: 18),
               ]),
               const SizedBox(height: 8),
