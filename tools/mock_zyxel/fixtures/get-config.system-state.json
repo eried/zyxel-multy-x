@@ -1,0 +1,18 @@
+{
+  "status": "SUCCESS",
+  "data": {
+    "clock": {
+      "uptime": 345612,
+      "current-datetime": "2026-12-20T14:15:30+00:00"
+    },
+    "platform": {
+      "model-name": "WSQ50 (mock)",
+      "software-version": "V2.20(ABKJ.8)C0",
+      "serial-number": "MOCK000001"
+    },
+    "usage": {
+      "cpu": 14,
+      "memory": 42
+    }
+  }
+}

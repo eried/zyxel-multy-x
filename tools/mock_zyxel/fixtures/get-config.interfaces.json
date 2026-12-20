@@ -1,0 +1,55 @@
+{
+  "status": "SUCCESS",
+  "data": {
+    "interface": [
+      {
+        "name": "ath0",
+        "type": "iana-if-type:ieee80211",
+        "admin-status": "up",
+        "if-ssid:ssid": "Mock-WiFi",
+        "if-ssid:base-interface": "wifi0",
+        "if-ssid:ssid-mode": "ap",
+        "if-ssid:security": "WPA2-Personal",
+        "if-ssid:psk-setting": {
+          "if-ssid:psk": {
+            "case_if-ssid:key-passphrase": {
+              "if-ssid:key-passphrase": "mockpassword123"
+            }
+          }
+        }
+      },
+      {
+        "name": "ath1",
+        "type": "iana-if-type:ieee80211",
+        "admin-status": "up",
+        "if-ssid:ssid": "Mock-WiFi",
+        "if-ssid:base-interface": "wifi1",
+        "if-ssid:ssid-mode": "ap",
+        "if-ssid:security": "WPA2-Personal",
+        "if-ssid:psk-setting": {
+          "if-ssid:psk": {
+            "case_if-ssid:key-passphrase": {
+              "if-ssid:key-passphrase": "mockpassword123"
+            }
+          }
+        }
+      },
+      {
+        "name": "ath2",
+        "type": "iana-if-type:ieee80211",
+        "admin-status": "down",
+        "if-ssid:ssid": "Mock-Guest",
+        "if-ssid:base-interface": "wifi1",
+        "if-ssid:ssid-mode": "ap",
+        "if-ssid:security": "WPA2-Personal",
+        "if-ssid:psk-setting": {
+          "if-ssid:psk": {
+            "case_if-ssid:key-passphrase": {
+              "if-ssid:key-passphrase": "guestpass"
+            }
+          }
+        }
+      }
+    ]
+  }
+}
