@@ -168,10 +168,11 @@ class _MeshScreenState extends State<MeshScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final palette = _MeshPalette.of(context);
     return Scaffold(
-      backgroundColor: _MeshPalette.canvas,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: _MeshPalette.canvas,
+        backgroundColor: palette.canvas,
         surfaceTintColor: Colors.transparent,
         title: const Text('Mesh'),
         actions: [
@@ -447,24 +448,61 @@ class _MeshScreenState extends State<MeshScreen> {
 
 // ───── Palette ──────────────────────────────────────────────────────────────
 
+/// Mesh canvas palette. "Paper, inverted (both themes)": light mode is an
+/// off-white sheet with deep text; dark mode inverts the sheet to deep
+/// slate while keeping the brand accents close to their light-mode hues
+/// (just the one shade of lift so they still read on a near-black field).
+/// Pick with `_MeshPalette.of(context)`. The brand accents stay static —
+/// they identify the hardware, not the mood.
 class _MeshPalette {
-  static const canvas = Color(0xFFF5F6FA);       // soft off-white
-  static const surface = Color(0xFFFFFFFF);
-  static const label = Color(0xFF475569);        // slate-600
-  static const muted = Color(0xFF94A3B8);        // slate-400
+  const _MeshPalette._({
+    required this.canvas,
+    required this.canvasHighlight,
+    required this.surface,
+    required this.label,
+    required this.labelStrong,
+    required this.muted,
+    required this.clientBorder,
+  });
 
-  // Infra accent for routers/extenders - single hue, two tones.
-  static const router = Color(0xFF4F46E5);       // indigo-600
-  static const extender = Color(0xFF818CF8);     // indigo-400
+  final Color canvas;
+  final Color canvasHighlight; // centre of the soft radial gradient
+  final Color surface;
+  final Color label;
+  final Color labelStrong; // darker than `label` for primary readouts
+  final Color muted;
+  final Color clientBorder;
 
-  // Band accents. Muted so the view does not scream.
-  static const band5 = Color(0xFF2563EB);        // blue-600
-  static const band24 = Color(0xFF64748B);       // slate-500
-  static const bandEth = Color(0xFF334155);      // slate-700
+  // Brand accents (same in both themes — identify the hardware).
+  static const router = Color(0xFF4F46E5);   // indigo-600
+  static const extender = Color(0xFF818CF8); // indigo-400
+  static const band5 = Color(0xFF2563EB);    // blue-600
+  static const band24 = Color(0xFF64748B);   // slate-500
+  static const bandEth = Color(0xFF334155);  // slate-700
+  static const online = Color(0xFF22C55E);   // emerald-500
 
-  // Client badges: accent for icon + hairline border.
-  static const clientBorder = Color(0xFFCBD5E1);
-  static const online = Color(0xFF22C55E);
+  static const _light = _MeshPalette._(
+    canvas: Color(0xFFF5F6FA),
+    canvasHighlight: Color(0xFFFFFFFF),
+    surface: Color(0xFFFFFFFF),
+    label: Color(0xFF475569),       // slate-600
+    labelStrong: Color(0xFF1F2937), // slate-800
+    muted: Color(0xFF94A3B8),       // slate-400
+    clientBorder: Color(0xFFCBD5E1),
+  );
+
+  static const _dark = _MeshPalette._(
+    canvas: Color(0xFF0B1220),          // near-black slate
+    canvasHighlight: Color(0xFF1F2A44), // lifts the centre of the gradient
+    surface: Color(0xFF1E293B),         // slate-800
+    label: Color(0xFFCBD5E1),           // slate-300
+    labelStrong: Color(0xFFF1F5F9),     // slate-100
+    muted: Color(0xFF64748B),           // slate-500
+    clientBorder: Color(0xFF334155),
+  );
+
+  static _MeshPalette of(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? _dark : _light;
 }
 
 // ───── Node model ──────────────────────────────────────────────────────────
@@ -1009,6 +1047,7 @@ class _MeshWorldState extends State<_MeshWorld>
             zoom: _zoom,
             pan: _pan,
             phase: _phase,
+            palette: _MeshPalette.of(ctx),
           ),
         ),
       );
@@ -1025,12 +1064,14 @@ class _MeshPainter extends CustomPainter {
     required this.zoom,
     required this.pan,
     required this.phase,
+    required this.palette,
   });
   final List<_Node> nodes;
   final Map<String, _Node> byId;
   final double zoom;
   final Offset pan;
   final double phase;
+  final _MeshPalette palette;
 
   Offset _p(Offset w) => w * zoom + pan;
 
@@ -1042,7 +1083,7 @@ class _MeshPainter extends CustomPainter {
     final bgRect = Offset.zero & size;
     final bgPaint = Paint()
       ..shader = RadialGradient(
-        colors: const [Color(0xFFFFFFFF), _MeshPalette.canvas],
+        colors: [palette.canvasHighlight, palette.canvas],
         radius: 0.9,
       ).createShader(bgRect);
     canvas.drawRect(bgRect, bgPaint);
@@ -1125,8 +1166,8 @@ class _MeshPainter extends CustomPainter {
       Paint()
         ..shader = LinearGradient(
           colors: isMain
-              ? const [Color(0xFF6366F1), _MeshPalette.router]
-              : const [Color(0xFF9FA7F6), _MeshPalette.extender],
+              ? [_MeshPalette.router, _MeshPalette.router.withValues(alpha: 0.85)]
+              : [_MeshPalette.extender, _MeshPalette.extender.withValues(alpha: 0.75)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ).createShader(rect),
@@ -1177,12 +1218,12 @@ class _MeshPainter extends CustomPainter {
 
     // Base.
     canvas.drawCircle(
-        pos, r, Paint()..color = _MeshPalette.surface.withValues(alpha: fade));
+        pos, r, Paint()..color = palette.surface.withValues(alpha: fade));
     canvas.drawCircle(
       pos,
       r,
       Paint()
-        ..color = _MeshPalette.clientBorder.withValues(alpha: fade)
+        ..color = palette.clientBorder.withValues(alpha: fade)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2,
     );
@@ -1199,7 +1240,7 @@ class _MeshPainter extends CustomPainter {
     canvas.drawCircle(
       chipPos,
       chipR,
-      Paint()..color = _MeshPalette.surface,
+      Paint()..color = palette.surface,
     );
     canvas.drawCircle(
       chipPos,
@@ -1230,7 +1271,7 @@ class _MeshPainter extends CustomPainter {
       canvas.drawCircle(
         badgeCenter,
         r * 0.35,
-        Paint()..color = _MeshPalette.surface,
+        Paint()..color = palette.surface,
       );
       canvas.drawCircle(
         badgeCenter,
@@ -1283,14 +1324,14 @@ class _MeshPainter extends CustomPainter {
       required bool strong,
       double fade = 1.0}) {
     final primaryStyle = TextStyle(
-      color: (strong ? _MeshPalette.label : const Color(0xFF1F2937))
+      color: (strong ? palette.labelStrong : palette.label)
           .withValues(alpha: fade),
       fontSize: 10.5 * zoom.clamp(0.9, 1.4),
       fontWeight: strong ? FontWeight.w700 : FontWeight.w600,
       height: 1.1,
     );
     final secondaryStyle = TextStyle(
-      color: _MeshPalette.muted.withValues(alpha: fade),
+      color: palette.muted.withValues(alpha: fade),
       fontSize: 9 * zoom.clamp(0.9, 1.3),
       height: 1.1,
     );
