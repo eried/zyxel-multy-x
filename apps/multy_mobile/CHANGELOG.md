@@ -16,6 +16,45 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   the Swift XMPP client (to match the Kotlin bridge on Android)
   is the remaining iOS work before the app is functional in the
   simulator or on a device.
+- **Launcher icon source** (`lib/openmulty_mark.dart`): the chosen
+  mark (pearl disc, thin cyan→blue ring, OPEN/line/MULTY wordmark)
+  as a Dart CustomPainter. Used on the login/splash screen; the
+  same spec is in `tool/openmulty_icon.svg` for later rasterising
+  to the Android/iOS launcher PNGs via
+  `flutter_launcher_icons`.
+- **Firmware tile** in All settings. Reads `system-devices-state`
+  (RPC, read-only) and shows the controller firmware version plus
+  the extender count.
+- **Signal legend** on the Mesh canvas — Strong/Good/Weak/Offline
+  colour pill, same four RGB bands the link colorer uses.
+- **Export router snapshot** tile in All settings: dumps every
+  probed module to a timestamped JSON file in the app's documents
+  directory, with a Copy-path dialog so the file is easy to pull
+  off via Files or adb.
+- **Dark theme**. A second `ThemeData` seeded from the ring colour
+  (#3B82F6); `themeMode: system` means the app now follows the OS
+  dark-mode switch on Android 10+ / iOS 13+.
+
+### Changed
+- Login-screen heading is now the painted icon (160 px) instead of
+  the plain "OpenMulty" display text.
+
+### Fixed
+- Several snackbars rephrased to a warmer tone (no change in
+  behaviour; chasing a design-director decision from the last
+  branding pass).
+
+### Tooling
+- **Unit tests** at `apps/multy_mobile/test/`: 12 cases for the
+  device classifier + 6 cases pinning `groupWifiBssByNetwork`
+  (SSID collapse across radios, band dedupe, enabled-OR, sort
+  order main/guest/backhaul, alphabetical fallback, empty-SSID
+  drop). All pass in under a second.
+- **GitHub Actions workflow** (`.github/workflows/flutter.yml`):
+  pub get + `flutter analyze` + both unit suites + Android debug
+  build on every push/PR touching the app or the zapi package.
+- `flutter_launcher_icons` wired in `pubspec.yaml` for the next
+  pass that has a rasteriser available.
 
 ## 0.2.0 — 2026-12-20
 
