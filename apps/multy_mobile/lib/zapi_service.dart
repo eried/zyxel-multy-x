@@ -193,7 +193,7 @@ extension ZapiFeatures on ZapiService {
         input: input);
   }
 
-  Future<List<MeshNode>> fetchExtenders() async {
+  Future<List<MeshNode>> fetchExtenders({String? mainRouterModel}) async {
     final r = await rpc(
         'support-extender', 'urn:zyxel:cpe:system:zyxel-system-wifi-system');
     final out = (r['output'] as Map?)?.cast<String, dynamic>() ?? const {};
@@ -202,23 +202,7 @@ extension ZapiFeatures on ZapiService {
       for (final e in list)
         if (e is Map) MeshNode.fromJson(e.cast<String, dynamic>())
     ];
-    // The router reports itself in the extender-list too. Filter out
-    // anything whose model matches the main router's; fall back to
-    // dropping the first entry if we can't tell.
-    final seenModels = <String>{};
-    final out2 = <MeshNode>[];
-    for (final n in all) {
-      if (seenModels.contains(n.model)) continue;
-      seenModels.add(n.model);
-      out2.add(n);
-    }
-    // Drop the main router's own row; the service's own model is the
-    // best anchor but we don't have it here, so drop WSQ50 if both
-    // WSQ50 and WSQ20 are present.
-    if (out2.length >= 2 && out2.any((n) => n.model.startsWith('WSQ5'))) {
-      out2.removeWhere((n) => n.model.startsWith('WSQ5'));
-    }
-    return out2;
+    return dedupeExtenderList(all, mainRouterModel: mainRouterModel);
   }
 
   Future<List<ConnectedDevice>> fetchNetworkDevices() async {
@@ -569,6 +553,42 @@ class MeshNode {
         mac: j['mac-address']?.toString() ?? j['mac']?.toString() ?? '',
         backhaulRssi: int.tryParse(j['rssi']?.toString() ?? ''),
       );
+}
+
+/// The support-extender RPC returns one row per puck in the mesh —
+/// including the main router — so we filter the main router's own row
+/// out before showing the list. When [mainRouterModel] is known (passed
+/// in from `fetchSystemState().model`), we match on it precisely. When
+/// it is not (anchor is empty or just "?"), we fall back to the
+/// legacy heuristic: dedupe by model name, then drop any WSQ5x entry
+/// if at least one non-router row remains. The MAC would be a safer
+/// anchor than the model, but the router returns an AL-MAC here that
+/// does not match the main router's own `represent-mac`.
+List<MeshNode> dedupeExtenderList(
+  List<MeshNode> all, {
+  String? mainRouterModel,
+}) {
+  if (all.isEmpty) return const [];
+  final anchor = mainRouterModel?.trim() ?? '';
+  if (anchor.isNotEmpty && anchor != '?') {
+    final filtered = [for (final n in all) if (n.model != anchor) n];
+    // Still dedupe repeated extender models (rare, but a two-WSQ20 mesh
+    // would otherwise show one puck as two).
+    final seen = <String>{};
+    return [
+      for (final n in filtered)
+        if (seen.add(n.model)) n
+    ];
+  }
+  final seen = <String>{};
+  final deduped = [
+    for (final n in all)
+      if (seen.add(n.model)) n
+  ];
+  if (deduped.length >= 2 && deduped.any((n) => n.model.startsWith('WSQ5'))) {
+    deduped.removeWhere((n) => n.model.startsWith('WSQ5'));
+  }
+  return deduped;
 }
 
 class DhcpReservation {

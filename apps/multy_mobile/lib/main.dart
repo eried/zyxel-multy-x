@@ -491,7 +491,8 @@ class _SiteScreenState extends State<SiteScreen> {
       // enough for a one-shot refresh, and keeps the Zyxel rate-limiter happy.
       final sys = await widget.service.fetchSystemState();
       final bssList = await widget.service.fetchWifiBssList();
-      final ext = await widget.service.fetchExtenders();
+      final ext =
+          await widget.service.fetchExtenders(mainRouterModel: sys.model);
       final devs = await widget.service.fetchNetworkDevices();
       if (!mounted) return;
       setState(() {

@@ -40,6 +40,13 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   the plain "OpenMulty" display text.
 
 ### Fixed
+- **Extender list drops the main router's own row by model-match
+  instead of a WSQ5x string heuristic.** `fetchExtenders` now takes
+  `mainRouterModel` (threaded from `fetchSystemState().model`); the
+  legacy heuristic still backs it up when the anchor is missing. The
+  dedupe logic moved into a top-level pure `dedupeExtenderList` and is
+  pinned by 9 unit tests, including the edge cases the old code got
+  wrong (lone main router, two-same-model extenders, non-WSQ5x mains).
 - **WiFi `enabled` status now reads the real field.** `WifiBss.fromJson`
   was looking for a boolean `enabled` that ietf-interfaces doesn't emit —
   the actual field is `admin-status: "up"/"down"` (per the stock app's

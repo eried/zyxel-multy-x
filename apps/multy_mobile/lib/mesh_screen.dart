@@ -54,7 +54,8 @@ class _MeshScreenState extends State<MeshScreen> {
     });
     try {
       final sys = await widget.service.fetchSystemState();
-      final extModels = await widget.service.fetchExtenders();
+      final extModels =
+          await widget.service.fetchExtenders(mainRouterModel: sys.model);
       final devs = await widget.service.fetchNetworkDevices();
 
       // Topology recovery, in two parts.
