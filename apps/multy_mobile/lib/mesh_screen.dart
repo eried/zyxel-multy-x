@@ -126,7 +126,19 @@ class _MeshScreenState extends State<MeshScreen> {
     final q = _query.trim().toLowerCase();
     return src.where((d) {
       if (_hideOffline && !d.online) return false;
-      if (_hideWeak && !d.ethernet && (d.rssi ?? 100) < 30) return false;
+      // Ethernet clients have no RSSI; let them through unconditionally.
+      // Unknown-RSSI wireless clients ALSO stay visible, because
+      // "unknown" usually means the router didn't report — not that the
+      // link is weak. Only hide clients that actually reported a
+      // below-weak reading. Matches the previous `(d.rssi ?? 100) < 30`
+      // behaviour; routed through signalBandFor so the threshold is
+      // the single source in signal_quality.dart.
+      if (_hideWeak &&
+          !d.ethernet &&
+          d.rssi != null &&
+          signalBandFor(d.rssi) == SignalBand.offline) {
+        return false;
+      }
       if (_only5G && !(d.is5G && !d.ethernet)) return false;
       if (_only24 && !(!d.is5G && !d.ethernet)) return false;
       if (_onlyEth && !d.ethernet) return false;
