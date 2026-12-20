@@ -1,0 +1,49 @@
+# Changelog
+
+All notable changes to the OpenMulty Android app. Follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and loose
+semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
+
+## 0.2.0 — 2026-12-20
+
+### Added
+- **OpenMulty branding.** App name, splash screen, Android label, and
+  pubspec description all read "OpenMulty" instead of the old "Multy X"
+  working title. Tagline: "Open-source client for Zyxel Multy".
+- **About row** in All settings, opens the GitHub repo in the system
+  browser.
+- **Play Store listing draft** at `docs/play-store-draft.md` — short
+  description, long description, data-safety answers, and privacy
+  policy boilerplate ready for whoever publishes first.
+- **Design Director decisions** wired into the app shell:
+  - Empty DHCP / port-forward lists now show just a single centered
+    action button instead of the old icon + title + subtitle slate.
+  - Destructive confirm dialogs fire `HapticFeedback.mediumImpact()`
+    when the red button is tapped.
+  - Six error snackbars rewritten in a friendlier voice ("Couldn't
+    add that: …" instead of "Add failed: …"). Exception text still
+    travels so debugging is unchanged.
+
+### Fixed
+- **Port-forward add no longer duplicates.** The XMPP transport was
+  retrying on any `xmpp_error`, including the 30-second reply timeout
+  — so every add fired twice with the same message-id and the router
+  stored two rules. Retry now fires only on genuine SASL auth failures.
+- **Port-forward external-port no longer lands as 0.** The router
+  silently discards `external-port` when the single-rule RPC payload
+  also carries `external-port-end`. The add path now matches the stock
+  app's `m8019c` helper exactly (external-port + internal-port, no
+  end field).
+- **Port-forward delete** sends the field name the router actually
+  reads (`index`, not `service-index`).
+- **Protocol pill** reads "TCP+UDP" instead of the raw "BOTH"
+  enum value.
+- **Destructive confirm** no longer stacks a tinted icon above the
+  title — the red button carries enough weight on its own.
+- **Batch AlertDialog** (Reserve / Block from multi-select) now
+  actually renders its body instead of showing a bare scrim.
+- Plural grammar on "N device(s) selected".
+
+## 0.1.0 — earlier
+
+Internal-only working builds. See git history for the full trail.
