@@ -592,6 +592,10 @@ class ConnectedDevice {
     required this.radioBand,
     required this.rssi,
     required this.guest,
+    required this.alMac,
+    required this.hostType,
+    required this.manufacturer,
+    required this.osType,
   });
   final bool online;
   final String name;
@@ -603,6 +607,14 @@ class ConnectedDevice {
   final String radioBand;
   final int? rssi;
   final bool guest;
+
+  /// MAC of the mesh node this client is attached to (router or
+  /// an extender). Lets the mesh view cluster clients around their
+  /// uplink. Empty on Ethernet clients.
+  final String alMac;
+  final String hostType;      // "phone", "computer", "iot-device", ...
+  final String manufacturer;  // "Apple", "Samsung", ... (router-detected)
+  final String osType;        // "ios", "android", "windows", ...
 
   bool get ethernet => connectionType == 'ethernet';
   bool get is5G => radioBand.toLowerCase().contains('5g');
@@ -635,6 +647,10 @@ class ConnectedDevice {
       radioBand: (wifi['radio'] as String?) ?? '',
       rssi: (wifi['rssi'] as num?)?.toInt(),
       guest: j['guest'] == true,
+      alMac: j['al-mac']?.toString() ?? '',
+      hostType: j['host-type']?.toString() ?? '',
+      manufacturer: j['manufacturer']?.toString() ?? '',
+      osType: j['os-type']?.toString() ?? '',
     );
   }
 }
