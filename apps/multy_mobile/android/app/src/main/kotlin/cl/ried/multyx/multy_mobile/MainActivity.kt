@@ -39,6 +39,8 @@ class MainActivity : FlutterActivity() {
                                 authToken = args["authToken"] as String,
                                 cloudId = args["cloudId"] as String,
                                 zapiJson = args["zapiJson"] as String,
+                                mockHost = args["mockHost"] as String?,
+                                mockPort = (args["mockPort"] as Number?)?.toInt(),
                             )
                             main.post { result.success(reply) }
                         } catch (e: Throwable) {
@@ -59,7 +61,7 @@ private const val HOST = "xmpp.zyxel.com"
 private const val PORT = 443
 private const val LEGACY_CIPHER = "TLS_RSA_WITH_AES_256_CBC_SHA"
 
-private fun legacyTlsSocket(plain: Socket): SSLSocket {
+private fun legacyTlsSocket(plain: Socket, host: String = HOST, port: Int = PORT): SSLSocket {
     val ctx = SSLContext.getInstance("TLSv1.2")
     val trust = arrayOf<TrustManager>(object : X509TrustManager {
         override fun checkClientTrusted(c: Array<X509Certificate>?, a: String?) {}
@@ -68,7 +70,7 @@ private fun legacyTlsSocket(plain: Socket): SSLSocket {
     })
     ctx.init(null, trust, null)
     val f = ctx.socketFactory
-    val s = f.createSocket(plain, HOST, PORT, true) as SSLSocket
+    val s = f.createSocket(plain, host, port, true) as SSLSocket
     s.useClientMode = true
     s.enabledProtocols = arrayOf("TLSv1.2")
     // Explicitly enable the one cipher Zyxel supports.
@@ -138,9 +140,9 @@ private fun containsSubarray(hay: ByteArray, needle: ByteArray): Boolean {
     return false
 }
 
-private fun streamOpen(): ByteArray = (
+private fun streamOpen(host: String = HOST): ByteArray = (
     "<?xml version='1.0'?>" +
-    "<stream:stream to='$HOST' xmlns='jabber:client' " +
+    "<stream:stream to='$host' xmlns='jabber:client' " +
     "xmlns:stream='http://etherx.jabber.org/streams' version='1.0'>"
 ).toByteArray(Charsets.UTF_8)
 
@@ -155,29 +157,45 @@ private fun sendZapi(
     authToken: String,
     cloudId: String,
     zapiJson: String,
+    mockHost: String?,
+    mockPort: Int?,
 ): String {
+    val host = mockHost ?: HOST
+    val port = mockPort ?: PORT
+    val useTls = mockHost == null
     // Resolve host explicitly to IPv4 to avoid IPv6 surprises.
-    val addr: InetAddress = InetAddress.getAllByName(HOST).firstOrNull { it is Inet4Address }
-        ?: InetAddress.getByName(HOST)
+    val addr: InetAddress = InetAddress.getAllByName(host).firstOrNull { it is Inet4Address }
+        ?: InetAddress.getByName(host)
     val plain = Socket()
-    plain.connect(java.net.InetSocketAddress(addr, PORT), 10_000)
+    plain.connect(java.net.InetSocketAddress(addr, port), 10_000)
     plain.soTimeout = 15_000
     try {
         val out = plain.getOutputStream()
         val inp = plain.getInputStream()
 
-        out.write(streamOpen()); out.flush()
-        drain(inp, "</stream:features>".toByteArray(), 6_000)
-        out.write("<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>".toByteArray()); out.flush()
-        val proceed = drain(inp, "<proceed".toByteArray(), 6_000)
-        require(proceed.toString(Charsets.UTF_8).contains("<proceed")) { "STARTTLS: no <proceed>" }
+        // mock mode: skip STARTTLS and run the XMPP stream in plain text
+        // over the loopback / LAN socket. The Zyxel broker on the real
+        // cloud still requires STARTTLS + AES256-SHA, so this branch only
+        // runs when integration tests point us at mock_zyxel.
+        val tout: java.io.OutputStream
+        val tin: java.io.InputStream
+        if (useTls) {
+            out.write(streamOpen(host)); out.flush()
+            drain(inp, "</stream:features>".toByteArray(), 6_000)
+            out.write("<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>".toByteArray()); out.flush()
+            val proceed = drain(inp, "<proceed".toByteArray(), 6_000)
+            require(proceed.toString(Charsets.UTF_8).contains("<proceed")) { "STARTTLS: no <proceed>" }
 
-        val tls = legacyTlsSocket(plain)
-        tls.soTimeout = 15_000
-        val tout = tls.outputStream
-        val tin = tls.inputStream
+            val tls = legacyTlsSocket(plain, host, port)
+            tls.soTimeout = 15_000
+            tout = tls.outputStream
+            tin = tls.inputStream
+        } else {
+            tout = out
+            tin = inp
+        }
 
-        tout.write(streamOpen()); tout.flush()
+        tout.write(streamOpen(host)); tout.flush()
         drain(tin, "</stream:features>".toByteArray(), 6_000)
 
         val auth = android.util.Base64.encodeToString(
@@ -193,7 +211,7 @@ private fun sendZapi(
             "SASL failed: " + sasl.toString(Charsets.UTF_8).take(300)
         }
 
-        tout.write(streamOpen()); tout.flush()
+        tout.write(streamOpen(host)); tout.flush()
         drain(tin, "</stream:features>".toByteArray(), 6_000)
 
         val resource = "multyctl-${UUID.randomUUID().toString().take(6)}"

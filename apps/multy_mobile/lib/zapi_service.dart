@@ -30,10 +30,21 @@ class ConnectivityState {
 /// call `ZapiService.get(…)` or `ZapiService.rpc(…)` or `ZapiService.editConfig(…)`
 /// and never touch the transport directly.
 class ZapiService {
-  ZapiService({required this.session, required this.routerJid});
+  ZapiService({
+    required this.session,
+    required this.routerJid,
+    this.transportOverride,
+  });
 
   final CloudSession session;
   final String routerJid;
+
+  /// Testing hook: when set, every `_send` goes through this transport
+  /// instead of refreshing the cloud session and opening a real XMPP
+  /// socket. Lets wire-shape tests assert exactly what the router would
+  /// receive without a network round-trip. Never set in production
+  /// builds — production always refreshes the session first.
+  final ZapiTransport Function()? transportOverride;
 
   /// Live reachability. Flipped on every _send; see ConnectivityState.
   final ValueNotifier<ConnectivityState> connectivity =
@@ -44,7 +55,9 @@ class ZapiService {
     return File('${dir.path}/multy_session.json');
   }
 
-  Future<NativeXmppTransport> _openTransport() async {
+  Future<ZapiTransport> _openTransport() async {
+    final override = transportOverride;
+    if (override != null) return override();
     // Zyxel rotates both xmpp password and authentication_token on every
     // /api/v1/my/info call, and the router validates against the live
     // tokens — refresh before every request.
@@ -56,12 +69,20 @@ class ZapiService {
     auth.close();
     session.account = account;
     await session.save(file: await _sessionFile());
+    // MOCK_HOST / MOCK_PORT come from --dart-define and route the
+    // Kotlin bridge at a local mock_zyxel instance in plain text. The
+    // real cloud path (xmpp.zyxel.com:443 + AES256-SHA) stays the only
+    // path a production build ever takes — the defines just don't fire.
+    const mockHost = String.fromEnvironment('MOCK_HOST');
+    const mockPort = int.fromEnvironment('MOCK_PORT', defaultValue: 0);
     return NativeXmppTransport(
       username: account.xmppJid.split('@').first,
       password: account.xmppPassword,
       routerJid: routerJid,
       authenticationToken: account.authenticationToken,
       cloudId: account.cloudId,
+      mockHost: mockHost.isEmpty ? null : mockHost,
+      mockPort: mockPort == 0 ? null : mockPort,
     );
   }
 

@@ -19,6 +19,8 @@ class NativeXmppTransport implements ZapiTransport {
     required this.routerJid,
     required this.authenticationToken,
     required this.cloudId,
+    this.mockHost,
+    this.mockPort,
   });
 
   final String username;
@@ -26,6 +28,12 @@ class NativeXmppTransport implements ZapiTransport {
   final String routerJid;
   final String authenticationToken;
   final String cloudId;
+
+  /// When set, the Kotlin bridge connects to `mockHost:mockPort` in
+  /// plain text instead of xmpp.zyxel.com:443 with TLS. Used only by
+  /// the mock_zyxel integration tests; TLS stays on for every real run.
+  final String? mockHost;
+  final int? mockPort;
 
   static const _ch = MethodChannel('cl.ried.multyx/xmpp');
 
@@ -40,6 +48,8 @@ class NativeXmppTransport implements ZapiTransport {
         'authToken': authenticationToken,
         'cloudId': cloudId,
         'zapiJson': jsonEncode(body),
+        if (mockHost != null) 'mockHost': mockHost,
+        if (mockPort != null) 'mockPort': mockPort,
       }) ?? '';
     } on PlatformException catch (e) {
       throw ZapiTransportError('native XMPP failed: ${e.message}', e);

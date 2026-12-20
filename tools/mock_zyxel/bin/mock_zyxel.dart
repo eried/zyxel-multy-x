@@ -28,7 +28,9 @@ Future<void> main(List<String> args) async {
   final port = _intArg(args, '--port', 5222);
   final fixturesDir = _strArg(
       args, '--fixtures', 'tools/mock_zyxel/fixtures');
-  final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
+  // Bind to any IPv4 so an Android device on the same LAN can reach it.
+  // Loopback-only was fine for the dart test but blocks the HTC.
+  final server = await ServerSocket.bind(InternetAddress.anyIPv4, port);
   stderr.writeln('mock_zyxel listening on ${server.address.address}:$port');
   stderr.writeln('fixtures from: $fixturesDir');
   await for (final client in server) {
