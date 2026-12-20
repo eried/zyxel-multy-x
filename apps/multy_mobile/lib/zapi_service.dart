@@ -238,26 +238,31 @@ extension ZapiFeatures on ZapiService {
 
   /// Non-destructive feature probes — each returns the raw JSON config if
   /// the module exists, or null if the router refuses it (ACL / absent).
+  // Namespaces come from the stock app's EnumNamespace.java. Root names
+  // come from EnumRoot.java in the same package. "cyber-security" on
+  // newer firmware replaced "parental-control" (per a migration RPC in
+  // the enum called replace-original-parental-control-config-...).
+  // "top" is Zyxel's catch-all root for modules that otherwise lack a
+  // single named root; used here for NAT (upnp lives under it).
   Future<Map<String, dynamic>?> probeFirewall() => _probeConfig(
-      'firewall', 'urn:zyxel:cpe:applications:zyxel-applications-firewall');
+      'firewall', 'urn:zyxel:cpe:applications:zyxel-applications-ipv4-firewall');
   Future<Map<String, dynamic>?> probeQos() => _probeConfig(
-      'qos-config', 'urn:zyxel:cpe:applications:zyxel-applications-qos');
+      'top', 'urn:zyxel:cpe:applications:zyxel-applications-bandwidth');
   Future<Map<String, dynamic>?> probeParentalControl() => _probeConfig(
-      'parental-control',
-      'urn:zyxel:cpe:applications:zyxel-applications-parental-control');
+      'cyber-security',
+      'urn:zyxel:cpe:applications:zyxel-applications-cyber-security');
   Future<Map<String, dynamic>?> probeDdns() => _probeConfig(
-      'ddns', 'urn:zyxel:cpe:applications:zyxel-applications-ddns');
+      'top', 'urn:zyxel:cpe:applications:zyxel-applications-ddns');
   Future<Map<String, dynamic>?> probeWanStatus() => _probeConfig(
       'wan', 'urn:zyxel:cpe:system:zyxel-system-wan-profile');
   Future<Map<String, dynamic>?> probeUpnp() => _probeConfig(
-      'upnp', 'urn:zyxel:cpe:applications:zyxel-applications-upnp');
+      'top', 'urn:zyxel:cpe:applications:zyxel-applications-upnp');
 
   Future<Map<String, dynamic>?> _probeConfig(String root, String ns) async {
-    try {
-      return await getConfig(root, ns);
-    } catch (_) {
-      return null;
-    }
+    // Returns the parsed config on success; throws on failure so the
+    // UI can surface the actual error (missing module, ACL refusal,
+    // unknown-element) instead of a bland "Not exposed".
+    return await getConfig(root, ns);
   }
 
   /// DHCP reservations live under

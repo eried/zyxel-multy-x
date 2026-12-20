@@ -43,20 +43,28 @@ class _ManageScreenState extends State<ManageScreen> {
       'wan': widget.service.probeWanStatus,
       'upnp': widget.service.probeUpnp,
     };
-    // Run every probe in parallel; cap each at 4 s so a hung one does
-    // not freeze the screen.
-    await Future.wait(probes.entries.map((e) async {
+    // Sequential — six parallel XMPP opens trip the router's rate
+    // limit and we see nothing but SASL failures. Each probe gets
+    // 12 s, enough for a cold my/info rotation + SASL retry.
+    for (final e in probes.entries) {
+      if (!mounted) return;
+      // WAN carries sub-objects and routinely takes ~20 s on cold calls.
+      final budget = e.key == 'wan'
+          ? const Duration(seconds: 25)
+          : const Duration(seconds: 12);
       try {
-        final r = await e.value().timeout(const Duration(seconds: 4));
-        if (!mounted) return;
-        setState(() =>
-            _results[e.key] = _ProbeResult(ok: r != null, body: r, error: null));
-      } catch (err) {
+        final r = await e.value().timeout(budget);
         if (!mounted) return;
         setState(() => _results[e.key] =
-            _ProbeResult(ok: false, body: null, error: 'Timeout'));
+            _ProbeResult(ok: r != null, body: r, error: null));
+      } catch (err) {
+        if (!mounted) return;
+        final msg = err.toString();
+        final short = msg.length > 90 ? '${msg.substring(0, 90)}…' : msg;
+        setState(() => _results[e.key] =
+            _ProbeResult(ok: false, body: null, error: short));
       }
-    }));
+    }
     if (mounted) setState(() => _loading = false);
   }
 
@@ -136,7 +144,7 @@ class _ManageScreenState extends State<ManageScreen> {
     if (r == null) return 'Checking…';
     if (!r.ok) return r.error ?? 'Not exposed';
     final b = r.body!;
-    final status = b['firewall']?['enable'] ?? b['enable'];
+    final status = b['enable-firewall'] ?? b['firewall']?['enable-firewall'];
     if (status == true) return 'Enabled';
     if (status == false) return 'Disabled';
     return 'Configured';
