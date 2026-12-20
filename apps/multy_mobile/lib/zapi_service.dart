@@ -377,19 +377,22 @@ extension ZapiFeatures on ZapiService {
     required int internalPort,
     required String localIp,
     int? externalPortEnd,
-    int serviceIndex = 1,
+    int? serviceIndex,
     bool enable = true,
   }) async {
+    // Matches the stock app's StructInputAddRule payload exactly:
+    // only enable / protocol / service / local-ip / external-port /
+    // external-port-end. Anything else (internal-port, service-index,
+    // support-service) was being dropped or confusing the router —
+    // earlier writes landed as external-port=0 and sometimes split
+    // into duplicates.  The router picks the service-index itself.
     final input = <String, dynamic>{
       'enable': enable,
-      'service': service,
       'protocol': protocol,
+      'service': service,
+      'local-ip': localIp,
       'external-port': externalPort,
       'external-port-end': externalPortEnd ?? externalPort,
-      'internal-port': internalPort,
-      'local-ip': localIp,
-      'service-index': serviceIndex,
-      'support-service': const <String>[],
     };
     await rpc('add-rule',
         'urn:zyxel:cpe:applications:zyxel-applications-nat-general',
@@ -397,9 +400,12 @@ extension ZapiFeatures on ZapiService {
   }
 
   Future<void> removePortForward(int serviceIndex) async {
+    // The stock app's StructInputRemoveRule writes the field as
+    // `index`, not `service-index`. Sending the latter was silently
+    // accepted but removed nothing. Range is 1..32.
     await rpc('remove-rule',
         'urn:zyxel:cpe:applications:zyxel-applications-nat-general',
-        input: {'service-index': serviceIndex});
+        input: {'index': serviceIndex});
   }
 }
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show FontFeature;
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'lan_scan.dart';
 import 'mac_vendor.dart';
 import 'manage_screen.dart';
 import 'mesh_screen.dart';
+import 'ui_tokens.dart';
 import 'zapi_service.dart';
 
 void main() => runApp(const MultyApp());
@@ -496,23 +498,17 @@ class _SiteScreenState extends State<SiteScreen> {
   }
 
   Future<void> _confirmReboot() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reboot router?'),
-        content: const Text('Offline for ~90 s. All devices disconnect.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Reboot'),
-          ),
-        ],
+    final ok = await showDestructiveConfirm(
+      context,
+      title: 'Reboot router?',
+      icon: Icons.restart_alt,
+      confirmLabel: 'Reboot',
+      content: const Text(
+        'Offline for about 90 seconds. Every device disconnects.',
+        textAlign: TextAlign.center,
       ),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     setState(() => _loading = true);
     try {
       await widget.service.rebootMainRouter();
@@ -851,7 +847,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
       appBar: AppBar(
         title: Text(_selectMode
             ? '${_selected.length} selected'
-            : 'Connected Devices'),
+            : 'Devices'),
         leading: _selectMode
             ? IconButton(
                 icon: const Icon(Icons.close),
@@ -995,31 +991,18 @@ class _DevicesScreenState extends State<DevicesScreen> {
     final selected = _selected.contains(d.mac);
     final cs = Theme.of(context).colorScheme;
     final accent = d.ethernet
-        ? const Color(0xFF334155)
+        ? AppPalette.bandEth
         : d.is5G
-            ? const Color(0xFF2563EB)
-            : const Color(0xFF64748B);
+            ? AppPalette.band5
+            : AppPalette.band24;
 
     return ListTile(
       selected: selected,
       selectedTileColor: cs.primaryContainer.withValues(alpha: 0.35),
       onLongPress: () => _toggle(d.mac),
       onTap: _selectMode ? () => _toggle(d.mac) : null,
-      leading: Stack(children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: (d.online ? accent : Colors.grey).withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          alignment: Alignment.center,
-          child: Icon(
-            iconForKind(info.kind),
-            color: d.online ? accent : Colors.grey,
-            size: 22,
-          ),
-        ),
+      leading: Stack(clipBehavior: Clip.none, children: [
+        LeadingBadge(icon: iconForKind(info.kind), tint: accent, dim: !d.online),
         if (selected)
           Positioned(
             right: -2, top: -2,
@@ -1037,7 +1020,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
       title: Text(
         d.displayName.isEmpty || d.displayName == '*' ? d.mac : d.displayName,
         style: TextStyle(
-          color: d.online ? null : Colors.grey,
+          color: d.online ? null : cs.onSurfaceVariant,
           fontWeight: FontWeight.w500,
         ),
       ),
@@ -1143,10 +1126,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
       return;
     }
 
+    final cs = Theme.of(context).colorScheme;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (dctx) => AlertDialog(
-        title: const Text('Reserve DHCP'),
+        icon: Icon(Icons.push_pin_outlined, color: cs.primary, size: 30),
+        title: const Text('Reserve DHCP', textAlign: TextAlign.center),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1158,15 +1143,29 @@ class _DevicesScreenState extends State<DevicesScreen> {
               if (skipped > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text('$skipped selected device(s) have no IP and will be skipped.',
-                      style: const TextStyle(color: Colors.orange)),
+                  child: Text(
+                    '$skipped selected device(s) have no IP and will be skipped.',
+                    style: TextStyle(color: AppPalette.warn),
+                  ),
                 ),
               const SizedBox(height: 12),
               for (final d in targets)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text('• ${d.displayName}  →  ${d.ipv4}',
-                      style: const TextStyle(fontSize: 13)),
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(children: [
+                    Expanded(
+                        child: Text(d.displayName,
+                            style: const TextStyle(fontSize: 13))),
+                    Icon(Icons.arrow_right_alt,
+                        size: 16, color: cs.onSurfaceVariant),
+                    const SizedBox(width: 6),
+                    Text(d.ipv4,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: cs.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        )),
+                  ]),
                 ),
             ],
           ),
@@ -1207,11 +1206,13 @@ class _DevicesScreenState extends State<DevicesScreen> {
     if (targets.isEmpty) return;
 
     int durationMinutes = 60;
+    final cs = Theme.of(context).colorScheme;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (dctx) => StatefulBuilder(
         builder: (dctx, setDlg) => AlertDialog(
-          title: const Text('Block in firewall'),
+          icon: Icon(Icons.block, color: cs.error, size: 30),
+          title: const Text('Block in firewall', textAlign: TextAlign.center),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1237,9 +1238,18 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 const SizedBox(height: 12),
                 for (final d in targets)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Text('• ${d.displayName}  (${d.mac})',
-                        style: const TextStyle(fontSize: 13)),
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text(d.displayName,
+                              style: const TextStyle(fontSize: 13))),
+                      Text(d.mac,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          )),
+                    ]),
                   ),
               ],
             ),
@@ -1250,7 +1260,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 child: const Text('Cancel')),
             FilledButton(
               onPressed: () => Navigator.pop(dctx, true),
-              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              style: FilledButton.styleFrom(
+                backgroundColor: cs.error,
+                foregroundColor: cs.onError,
+              ),
               child: const Text('Block'),
             ),
           ],
@@ -1459,10 +1472,13 @@ class _EditWifiScreenState extends State<EditWifiScreen> {
       _snack('Password must be 8-63 chars');
       return;
     }
+    final cs = Theme.of(context).colorScheme;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Apply $_easyNetwork WiFi changes?'),
+        icon: Icon(Icons.wifi, color: cs.primary, size: 30),
+        title: Text('Apply $_easyNetwork WiFi changes?',
+            textAlign: TextAlign.center),
         content: Text(
             'Devices on ${widget.network.ssid} will reconnect shortly.'),
         actions: [
@@ -1641,9 +1657,14 @@ class _DhcpScreenState extends State<DhcpScreen> {
               }
               final d = avail[i - 1];
               return ListTile(
-                leading: Icon(d.ethernet
-                    ? Icons.cable
-                    : (d.is5G ? Icons.wifi : Icons.wifi_2_bar)),
+                leading: LeadingBadge(
+                  icon: d.ethernet
+                      ? Icons.cable
+                      : (d.is5G ? Icons.wifi : Icons.wifi_2_bar),
+                  tint: d.ethernet
+                      ? AppPalette.bandEth
+                      : (d.is5G ? AppPalette.band5 : AppPalette.band24),
+                ),
                 title: Text(d.displayName),
                 subtitle: Text('${d.ipv4} · ${d.mac}'),
                 onTap: () => Navigator.pop(ctx, d),
@@ -1654,10 +1675,12 @@ class _DhcpScreenState extends State<DhcpScreen> {
       },
     );
     if (chosen == null || !mounted) return;
+    final cs = Theme.of(context).colorScheme;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Reserve ${chosen.ipv4}?'),
+        icon: Icon(Icons.push_pin_outlined, color: cs.primary, size: 30),
+        title: Text('Reserve ${chosen.ipv4}?', textAlign: TextAlign.center),
         content: Text(
             '${chosen.displayName} will always get ${chosen.ipv4} from the router.'),
         actions: [
@@ -1702,22 +1725,17 @@ class _DhcpScreenState extends State<DhcpScreen> {
   }
 
   Future<void> _remove(DhcpReservation r) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Remove reservation ${r.ip}?'),
-        content: Text('${r.mac} will go back to getting a random IP from the DHCP pool.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-              style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.error),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Remove')),
-        ],
+    final ok = await showDestructiveConfirm(
+      context,
+      title: 'Remove reservation ${r.ip}?',
+      icon: Icons.delete_sweep_outlined,
+      confirmLabel: 'Remove',
+      content: Text(
+        '${r.mac} will go back to getting a random IP from the DHCP pool.',
+        textAlign: TextAlign.center,
       ),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     setState(() => _loading = true);
     try {
       await widget.service
@@ -1777,22 +1795,24 @@ class _DhcpScreenState extends State<DhcpScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           if (list.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(
-                  child: Text(
-                      'No reservations yet.\nUse “Reserve a device” to pin one.',
-                      textAlign: TextAlign.center)),
+            const EmptySlate(
+              icon: Icons.push_pin_outlined,
+              title: 'No reservations yet',
+              subtitle: 'Reserve a device to pin its IP.',
             ),
           for (final r in list)
             ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.pin)),
+              leading: LeadingBadge(
+                icon: Icons.push_pin_outlined,
+                tint: AppPalette.accent,
+              ),
               title: Text(r.ip, style: const TextStyle(fontWeight: FontWeight.w500)),
               subtitle: Text(
                   '${r.mac}${_nameFor(r.mac).isEmpty ? '' : ' · ${_nameFor(r.mac)}'}'),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline),
                 onPressed: () => _remove(r),
+                tooltip: 'Remove reservation',
               ),
             ),
         ],
@@ -1864,23 +1884,39 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
   }
 
   Future<void> _remove(PortForwardRule r) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Delete "${r.service}"?'),
-        content: Text(
-            'Remove ${r.protocol.toUpperCase()} ${r.externalPort} → ${r.localIp}:${r.internalPort}.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-              style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.error),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Delete')),
+    final cs = Theme.of(context).colorScheme;
+    final ok = await showDestructiveConfirm(
+      context,
+      title: 'Delete "${r.service}"?',
+      icon: Icons.delete_sweep_outlined,
+      confirmLabel: 'Delete',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ProtocolPill(r.protocol),
+              const SizedBox(width: 10),
+              Text('${r.externalPort}',
+                  style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w600)),
+              const SizedBox(width: 6),
+              Icon(Icons.arrow_right_alt, size: 20, color: cs.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Text('${r.localIp}:${r.internalPort}',
+                  style: const TextStyle(fontSize: 15)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text('This removes the rule on the router.',
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+              textAlign: TextAlign.center),
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     setState(() => _loading = true);
     try {
       await widget.service.removePortForward(r.index);
@@ -1932,8 +1968,10 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Row(children: [
-              Icon(s.enabled ? Icons.check_circle : Icons.cancel,
-                  color: s.enabled ? Colors.green : Colors.grey),
+              Icon(
+                s.enabled ? Icons.check_circle : Icons.cancel_outlined,
+                color: s.enabled ? AppPalette.online : AppPalette.offline,
+              ),
               const SizedBox(width: 8),
               Text(s.enabled
                   ? 'Port forwarding enabled'
@@ -1941,34 +1979,70 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
             ]),
           ),
           if (s.rules.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(child: Text('No port forwarding rules.')),
+            const EmptySlate(
+              icon: Icons.swap_horiz,
+              title: 'No port-forward rules',
+              subtitle: 'Add one to open a port through the router.',
             ),
-          for (final r in s.rules)
-            ListTile(
-              leading: CircleAvatar(
-                backgroundColor: r.enabled
-                    ? Theme.of(context).colorScheme.primaryContainer
-                    : Colors.grey.shade300,
-                child: Text(
-                  r.protocol.toUpperCase().substring(0, 1),
-                  style: TextStyle(
-                      color: r.enabled
-                          ? Theme.of(context).colorScheme.onPrimaryContainer
-                          : Colors.grey,
-                      fontWeight: FontWeight.bold),
-                ),
-              ),
-              title: Text(r.service, style: TextStyle(color: r.enabled ? null : Colors.grey)),
-              subtitle: Text(
-                  '${r.protocol.toUpperCase()}  ${r.externalPort} → ${r.localIp}:${r.internalPort}'),
-              trailing: IconButton(
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _remove(r),
-              ),
-            ),
+          for (final r in s.rules) _ruleTile(r),
         ],
+      ),
+    );
+  }
+
+  Widget _ruleTile(PortForwardRule r) {
+    final cs = Theme.of(context).colorScheme;
+    final icon = iconForPortForward(name: r.service, externalPort: r.externalPort);
+    final tint = r.enabled
+        ? tintForPortForward(name: r.service, externalPort: r.externalPort)
+        : cs.onSurfaceVariant;
+    return ListTile(
+      leading: LeadingBadge(icon: icon, tint: tint, dim: !r.enabled),
+      title: Text(
+        r.service.isEmpty ? '(unnamed)' : r.service,
+        style: TextStyle(
+          color: r.enabled ? null : cs.onSurfaceVariant,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(
+          children: [
+            ProtocolPill(r.protocol, dense: true),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('${r.externalPort}',
+                      style: TextStyle(
+                        color: cs.onSurface,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      )),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Icon(Icons.arrow_right_alt,
+                        size: 16, color: cs.onSurfaceVariant),
+                  ),
+                  Flexible(
+                    child: Text(
+                      '${r.localIp}:${r.internalPort}',
+                      style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      trailing: IconButton(
+        icon: const Icon(Icons.delete_outline),
+        onPressed: () => _remove(r),
+        tooltip: 'Delete rule',
       ),
     );
   }
