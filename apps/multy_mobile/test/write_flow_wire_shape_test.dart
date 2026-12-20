@@ -224,4 +224,104 @@ void main() {
           reason: 'service-index was silently accepted but removed nothing');
     });
   });
+
+  // Hardware exercise of these three is deferred by the user ("for the
+  // firmware and admin we need to be sure to not brik the router").
+  // The wire-shape tests still pin them so the moment the user says go,
+  // every byte on the socket is pre-verified against the stock app's
+  // StructInput* shapes. Running them against the mock also stays safe.
+
+  group('Reboot', () {
+    test('rebootMainRouter hits system-restart on zyxel-system', () async {
+      final t = _CapturingTransport()
+        ..reply = const {
+          'rpc-reply': {
+            'data': [
+              {'system-restart': {'status': 'SUCCESS'}}
+            ]
+          }
+        };
+      await _mkService(t).rebootMainRouter();
+      final write = t.sent[0]['rpc'] as Map<String, dynamic>;
+      expect(write['operation'], 'rpc');
+      final params = write['params'] as Map;
+      expect(params['root'], 'system-restart');
+      expect(params['xmlns'], 'urn:zyxel:cpe:system:zyxel-system');
+      // system-restart takes no input — body under the root should be
+      // the empty `{}` the rpc() helper sends for input-less calls.
+      expect(params['system-restart'], isEmpty);
+    });
+  });
+
+  group('MAC block (temporary firewall ban)', () {
+    test('blockDeviceMac defaults to 1 hour and uses the firewall ns',
+        () async {
+      final t = _CapturingTransport()
+        ..reply = const {
+          'rpc-reply': {
+            'data': [
+              {'block': {'status': 'SUCCESS'}}
+            ]
+          }
+        };
+      await _mkService(t).blockDeviceMac('AA:BB:CC:DD:EE:FF');
+      final params = (t.sent[0]['rpc'] as Map)['params'] as Map;
+      expect(params['root'], 'block');
+      expect(params['xmlns'], contains('ipv4-firewall'));
+      final input = (params['block'] as Map)['input'] as Map;
+      expect(input['mac-address'], 'AA:BB:CC:DD:EE:FF');
+      expect(input['lasting-time'], 3600,
+          reason: 'stock-app default is one hour');
+    });
+
+    test('unblockDeviceMac lifts the ban via the sibling RPC', () async {
+      final t = _CapturingTransport()
+        ..reply = const {
+          'rpc-reply': {
+            'data': [
+              {'unblock': {'status': 'SUCCESS'}}
+            ]
+          }
+        };
+      await _mkService(t).unblockDeviceMac('AA:BB:CC:DD:EE:FF');
+      final params = (t.sent[0]['rpc'] as Map)['params'] as Map;
+      expect(params['root'], 'unblock');
+      final input = (params['unblock'] as Map)['input'] as Map;
+      expect(input['mac-address'], 'AA:BB:CC:DD:EE:FF');
+    });
+  });
+
+  group('Firmware read-side probes', () {
+    test('checkFirmware polls on-line-check without input', () async {
+      final t = _CapturingTransport()
+        ..reply = const {
+          'rpc-reply': {
+            'data': [
+              {'on-line-check': {'has-update': false}}
+            ]
+          }
+        };
+      await _mkService(t).checkFirmware();
+      final params = (t.sent[0]['rpc'] as Map)['params'] as Map;
+      expect(params['root'], 'on-line-check');
+      expect(params['xmlns'], contains('firmware-upgrade'));
+      expect(params['on-line-check'], isEmpty,
+          reason: 'read-side probe — no download kicks off');
+    });
+
+    test('firmwareDownloadStatus polls the sibling status RPC', () async {
+      final t = _CapturingTransport()
+        ..reply = const {
+          'rpc-reply': {
+            'data': [
+              {'on-line-download-status': {'percent': 0, 'state': 'idle'}}
+            ]
+          }
+        };
+      await _mkService(t).firmwareDownloadStatus();
+      final params = (t.sent[0]['rpc'] as Map)['params'] as Map;
+      expect(params['root'], 'on-line-download-status');
+      expect(params['xmlns'], contains('firmware-upgrade'));
+    });
+  });
 }
