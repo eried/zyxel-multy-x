@@ -44,6 +44,7 @@ class _ManageScreenState extends State<ManageScreen> {
       'ddns': widget.service.probeDdns,
       'wan': widget.service.probeWanStatus,
       'upnp': widget.service.probeUpnp,
+      'firmware': widget.service.probeFirmware,
     };
     // Sequential — six parallel XMPP opens trip the router's rate
     // limit and we see nothing but SASL failures. Each probe gets
@@ -104,6 +105,8 @@ class _ManageScreenState extends State<ManageScreen> {
             _tile('upnp', Icons.swap_vert, 'UPnP',
                 _resultSubtitle(_results['upnp'],
                     ok: 'Available', missing: 'Not exposed')),
+            _tile('firmware', Icons.system_update, 'Firmware',
+                _firmwareSubtitle(_results['firmware'])),
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
@@ -272,6 +275,23 @@ class _ManageScreenState extends State<ManageScreen> {
       return 'WAN · $name';
     }
     return 'Configured';
+  }
+
+  String _firmwareSubtitle(_ProbeResult? r) {
+    if (r == null) return 'Checking…';
+    if (!r.ok) return r.error ?? 'Not exposed';
+    final b = r.body!;
+    // system-devices-state returns the controller version at the top
+    // level; each extender's version is in device[].firmware-version.
+    final top = (b['firmware-version'] ?? b['system-firmware-version'])
+        ?.toString()
+        .trim();
+    final devs = (b['device'] as List?) ?? const [];
+    final count = devs.length;
+    if (top != null && top.isNotEmpty) {
+      return count > 1 ? '$top · ${count - 1} extender${count == 2 ? '' : 's'}' : top;
+    }
+    return count > 0 ? '$count device${count == 1 ? '' : 's'}' : 'Available';
   }
 
   String _resultSubtitle(_ProbeResult? r,

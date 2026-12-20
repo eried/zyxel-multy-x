@@ -285,6 +285,16 @@ extension ZapiFeatures on ZapiService {
   Future<Map<String, dynamic>?> probeUpnp() => _probeConfig(
       'top', 'urn:zyxel:cpe:applications:zyxel-applications-upnp');
 
+  /// system-devices-state RPC: returns firmware-version +
+  /// system-firmware-version for every paired puck (main router and each
+  /// extender). Read-only; no cloud round-trip, so this is safe to call
+  /// as a probe and won't nudge the auto-update state machine.
+  Future<Map<String, dynamic>?> probeFirmware() async {
+    final r = await rpc('system-devices-state',
+        'urn:zyxel:cpe:system:zyxel-system-wifi-system');
+    return r.isEmpty ? null : r;
+  }
+
   /// Flip the IPv4 firewall master switch. The read side exposes
   /// enable-firewall; the write just sends that one field via
   /// edit-config - no other keys needed (verified against the stock
