@@ -26,19 +26,17 @@
   <circle cx="512" cy="512" r="512" fill="url(#disc)"/>
   <circle cx="512" cy="512" r="421" fill="none" stroke="url(#ring)" stroke-width="30" stroke-linecap="round"/>
 
-  <!-- OPEN wordmark: baseline at y ~ 32/68 * 1024 = 482 -->
-  <text x="512" y="482" text-anchor="middle"
+  <!-- OPEN wordmark: lighter weight, bigger, no underline so it reads
+       as one stacked word with MULTY. -->
+  <text x="512" y="498" text-anchor="middle"
         font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
-        font-weight="600" font-size="120" fill="#1a1f2e"
-        textLength="542" lengthAdjust="spacingAndGlyphs">OPEN</text>
+        font-weight="300" font-size="180" fill="#1a1f2e"
+        textLength="620" lengthAdjust="spacingAndGlyphs">OPEN</text>
 
-  <!-- Separator line: y = 34/68 * 1024 = 512, inset 32/68 * 1024 / 2 = 241 -->
-  <line x1="271" y1="512" x2="753" y2="512"
-        stroke="url(#ring)" stroke-width="14" stroke-linecap="round"/>
-
-  <!-- MULTY wordmark: baseline at y ~ 44/68 * 1024 = 663 -->
-  <text x="512" y="663" text-anchor="middle"
+  <!-- MULTY wordmark: dropped from 900 (black) to 500 (medium) to match
+       OPEN's visual weight; bigger to fill the disc. -->
+  <text x="512" y="712" text-anchor="middle"
         font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
-        font-weight="900" font-size="211" fill="#1a1f2e"
-        textLength="542" lengthAdjust="spacingAndGlyphs">MULTY</text>
+        font-weight="500" font-size="240" fill="#1a1f2e"
+        textLength="620" lengthAdjust="spacingAndGlyphs">MULTY</text>
 </svg>

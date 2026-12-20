@@ -99,6 +99,37 @@ private fun drain(input: java.io.InputStream, want: ByteArray, timeoutMs: Int): 
     return buf.toByteArray()
 }
 
+/// Reply-path variant of drain(): keep reading XMPP stanzas until one
+/// of them carries `data_model`. The Zyxel server interleaves presence
+/// and router-side `<message>` stanzas with the reply; older callers
+/// stopped at the first `</message>` and then errored with "no
+/// data_model in reply: <presence …>" whenever presence showed up
+/// before the real response. Any single read that returns an empty
+/// `data_model` field counts as finished — the regex that later parses
+/// the value tolerates it.
+private fun drainForDataModel(input: java.io.InputStream, timeoutMs: Int): ByteArray {
+    val buf = ByteArrayOutputStream()
+    val deadline = System.currentTimeMillis() + timeoutMs
+    val chunk = ByteArray(65536)
+    val dataModelMarker = "var='data_model'".toByteArray(Charsets.UTF_8)
+    val dataModelMarkerDq = "var=\"data_model\"".toByteArray(Charsets.UTF_8)
+    while (System.currentTimeMillis() < deadline) {
+        val n = try { input.read(chunk) } catch (e: java.net.SocketTimeoutException) { 0 }
+        if (n < 0) break
+        if (n > 0) {
+            buf.write(chunk, 0, n)
+            val bytes = buf.toByteArray()
+            if (containsSubarray(bytes, dataModelMarker) ||
+                containsSubarray(bytes, dataModelMarkerDq)) {
+                // Wait for the enclosing </message> that carries this field
+                // so we have the full value before the regex runs over it.
+                if (containsSubarray(bytes, "</message>".toByteArray())) return bytes
+            }
+        }
+    }
+    return buf.toByteArray()
+}
+
 private fun containsSubarray(hay: ByteArray, needle: ByteArray): Boolean {
     outer@ for (i in 0..hay.size - needle.size) {
         for (j in needle.indices) if (hay[i + j] != needle[j]) continue@outer
@@ -197,7 +228,10 @@ private fun sendZapi(
         ).toByteArray()
         tout.write(msg); tout.flush()
 
-        val reply = drain(tin, "</message>".toByteArray(), 30_000).toString(Charsets.UTF_8)
+        // Reply timeout 60 s and reads past non-reply stanzas (presence,
+        // router-originated messages). Port-forward and firewall writes
+        // reload iptables and routinely take > 30 s to come back.
+        val reply = drainForDataModel(tin, 60_000).toString(Charsets.UTF_8)
         val m = Regex("var=['\"]data_model['\"]\\s*>\\s*<value>(.*?)</value>",
             RegexOption.DOT_MATCHES_ALL).find(reply)
             ?: throw IllegalStateException(
