@@ -4,6 +4,19 @@ All notable changes to the OpenMulty Android app. Follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and loose
 semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 
+## Unreleased
+
+### Added
+- **iOS target scaffolded.** `flutter create --platforms=ios`
+  generates the Runner Xcode project; Info.plist is rebranded to
+  OpenMulty and declares `NSLocalNetworkUsageDescription` so iOS 14+
+  will permit the LAN scan. The XMPP MethodChannel
+  (`cl.ried.multyx/xmpp`) is registered in `AppDelegate.swift` but
+  every call currently returns a `not_implemented` FlutterError —
+  the Swift XMPP client (to match the Kotlin bridge on Android)
+  is the remaining iOS work before the app is functional in the
+  simulator or on a device.
+
 ## 0.2.0 — 2026-12-20
 
 ### Added
