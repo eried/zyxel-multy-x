@@ -1071,7 +1071,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                child: Text('${macs.length} devices selected',
+                child: Text('${macs.length} ${macs.length == 1 ? 'device' : 'devices'} selected',
                     style: Theme.of(context).textTheme.titleMedium),
               ),
               ListTile(
@@ -1147,38 +1147,29 @@ class _DevicesScreenState extends State<DevicesScreen> {
       context: context,
       builder: (dctx) => AlertDialog(
         title: const Text('Reserve DHCP'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-                'Pin each device below to the IP it currently holds. '
-                'This writes ${targets.length} reservation${targets.length == 1 ? '' : 's'}.'),
-            if (skipped > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text('$skipped selected device(s) have no IP and will be skipped.',
-                    style: const TextStyle(color: Colors.orange)),
-              ),
-            const SizedBox(height: 12),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 220),
-              child: Scrollbar(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final d in targets)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Text(
-                            '• ${d.displayName}  →  ${d.ipv4}',
-                            style: const TextStyle(fontSize: 13)),
-                      ),
-                  ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                  'Pin each device below to the IP it currently holds. '
+                  'This writes ${targets.length} reservation${targets.length == 1 ? '' : 's'}.'),
+              if (skipped > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('$skipped selected device(s) have no IP and will be skipped.',
+                      style: const TextStyle(color: Colors.orange)),
                 ),
-              ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              for (final d in targets)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text('• ${d.displayName}  →  ${d.ipv4}',
+                      style: const TextStyle(fontSize: 13)),
+                ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -1221,45 +1212,37 @@ class _DevicesScreenState extends State<DevicesScreen> {
       builder: (dctx) => StatefulBuilder(
         builder: (dctx, setDlg) => AlertDialog(
           title: const Text('Block in firewall'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Block ${targets.length} device${targets.length == 1 ? '' : 's'} '
-                  'from reaching the internet for the chosen window. '
-                  'The router lifts the block automatically when the timer runs out.'),
-              const SizedBox(height: 12),
-              const Text('Duration', style: TextStyle(fontWeight: FontWeight.w600)),
-              Wrap(
-                spacing: 6,
-                children: [15, 30, 60, 120, 240, 480].map((m) {
-                  return ChoiceChip(
-                    label: Text(m < 60 ? '${m}m' : '${m ~/ 60}h'),
-                    selected: durationMinutes == m,
-                    onSelected: (_) => setDlg(() => durationMinutes = m),
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 12),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 200),
-                child: Scrollbar(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final d in targets)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text('• ${d.displayName}  (${d.mac})',
-                              style: const TextStyle(fontSize: 13)),
-                        ),
-                    ],
-                  ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Block ${targets.length} device${targets.length == 1 ? '' : 's'} '
+                    'from reaching the internet for the chosen window. '
+                    'The router lifts the block automatically when the timer runs out.'),
+                const SizedBox(height: 12),
+                const Text('Duration', style: TextStyle(fontWeight: FontWeight.w600)),
+                Wrap(
+                  spacing: 6,
+                  children: [15, 30, 60, 120, 240, 480].map((m) {
+                    return ChoiceChip(
+                      label: Text(m < 60 ? '${m}m' : '${m ~/ 60}h'),
+                      selected: durationMinutes == m,
+                      onSelected: (_) => setDlg(() => durationMinutes = m),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    );
+                  }).toList(),
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                for (final d in targets)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text('• ${d.displayName}  (${d.mac})',
+                        style: const TextStyle(fontSize: 13)),
+                  ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
