@@ -1,0 +1,26 @@
+{
+  "status": "SUCCESS",
+  "data": {
+    "port-forward-enable": true,
+    "port-forward-rules": [
+      {
+        "service-index": 1,
+        "service": "mock-ssh",
+        "protocol": "TCP",
+        "external-port": 2222,
+        "internal-port": 22,
+        "local-ip": "192.168.212.100",
+        "enable": true
+      },
+      {
+        "service-index": 2,
+        "service": "mock-http",
+        "protocol": "TCP",
+        "external-port": 8080,
+        "internal-port": 80,
+        "local-ip": "192.168.212.101",
+        "enable": true
+      }
+    ]
+  }
+}

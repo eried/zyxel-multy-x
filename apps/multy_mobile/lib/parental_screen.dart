@@ -273,7 +273,7 @@ class _ParentalControlScreenState extends State<ParentalControlScreen> {
             onChanged: _loading ? null : _toggle,
             title: const Text('Parental control enabled'),
             subtitle: Text(_enabled
-                ? 'The ${rules.length} rule${rules.length == 1 ? '' : 's'} below are active.'
+                ? 'The ${rules.length} rule${rules.length == 1 ? '' : 's'} below ${rules.length == 1 ? 'is' : 'are'} active.'
                 : 'Rules are saved but not enforced until you turn this on.'),
             secondary: Icon(
               _enabled ? Icons.verified_user : Icons.verified_user_outlined,
