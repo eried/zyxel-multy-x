@@ -14,6 +14,7 @@ import 'mac_vendor.dart';
 import 'manage_screen.dart';
 import 'mesh_screen.dart';
 import 'openmulty_mark.dart';
+import 'signal_quality.dart';
 import 'ui_tokens.dart';
 import 'zapi_service.dart';
 
@@ -1043,14 +1044,32 @@ class _DevicesScreenState extends State<DevicesScreen> {
         d.ipv4.isEmpty ? d.mac : d.ipv4,
         if (d.radio.isNotEmpty) d.radio else if (d.ethernet) 'Ethernet',
       ].join(' · ')),
-      trailing: d.guest
-          ? Chip(
-              label: const Text('guest'),
-              padding: EdgeInsets.zero,
-              visualDensity: VisualDensity.compact,
-              backgroundColor: cs.secondaryContainer,
-            )
-          : null,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (d.guest)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Chip(
+                label: const Text('guest'),
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                backgroundColor: cs.secondaryContainer,
+              ),
+            ),
+          // Wireless clients get a small signal dot in the Strong/Good/
+          // Weak palette the Mesh canvas uses. Ethernet has no RSSI to
+          // grade, so nothing shows there.
+          if (!d.ethernet && d.rssi != null && d.online)
+            Container(
+              width: 10, height: 10,
+              decoration: BoxDecoration(
+                color: signalColorFor(d.rssi),
+                shape: BoxShape.circle,
+              ),
+            ),
+        ],
+      ),
     );
   }
 
