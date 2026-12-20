@@ -47,8 +47,9 @@ enum XmppBridge {
           )
           DispatchQueue.main.async { result(reply) }
         } catch {
-          let message = (error as? XmppError)?.message ?? "\(error)"
-          let details = Thread.callStackSymbols.joined(separator: "\n")
+          let xe = error as? XmppError
+          let message = xe?.message ?? "\(error)"
+          let details = xe?.stack ?? Thread.callStackSymbols.joined(separator: "\n")
           DispatchQueue.main.async {
             result(FlutterError(code: "xmpp_error", message: message, details: details))
           }
@@ -61,6 +62,16 @@ enum XmppBridge {
 
 struct XmppError: Error, CustomStringConvertible {
   let message: String
+  /// Captured where the error is created (the throw site), so Flutter's
+  /// `details` carries the same thing Kotlin's e.stackTraceToString() does
+  /// rather than the generic catch-site stack.
+  let stack: String
+
+  init(message: String) {
+    self.message = message
+    self.stack = Thread.callStackSymbols.dropFirst().joined(separator: "\n")
+  }
+
   var description: String { message }
 }
 
@@ -164,14 +175,26 @@ enum ZyxelXmpp {
 
     #if DEBUG
       private static var loggedCipher = false
+      private static let loggedCipherLock = NSLock()
 
       /// Debug-only: log the negotiated TLS suite once per process. We rely
-      /// on the CFNetwork default list still containing AES256-SHA (the only
+      /// on the CFNetwork default list still offering AES256-SHA (the only
       /// suite the Zyxel broker speaks); if an OS update drops it, the
       /// handshake fails and this line shows what changed.
       func logNegotiatedCipherOnce() {
-        guard !Conn.loggedCipher else { return }
-        Conn.loggedCipher = true
+        let first = Conn.loggedCipherLock.withLock { () -> Bool in
+          defer { Conn.loggedCipher = true }
+          return !Conn.loggedCipher
+        }
+        guard first else { return }
+        // The SecureTransport getters are deprecated. Calling them through a
+        // protocol whose witness is itself deprecated keeps the build free of
+        // deprecation warnings without hiding them anywhere else.
+        (self as NegotiatedCipherLogging).logNegotiatedCipher()
+      }
+
+      @available(macOS, deprecated: 10.15)
+      func logNegotiatedCipher() {
         let key = Stream.PropertyKey(kCFStreamPropertySSLContext as String)
         guard let any = input.property(forKey: key) else {
           NSLog("[XmppBridge] TLS: no SSL context on stream")
@@ -370,3 +393,8 @@ enum ZyxelXmpp {
     return out
   }
 }
+
+#if DEBUG
+  private protocol NegotiatedCipherLogging { func logNegotiatedCipher() }
+  extension ZyxelXmpp.Conn: NegotiatedCipherLogging {}
+#endif
