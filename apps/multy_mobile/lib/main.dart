@@ -1276,14 +1276,29 @@ class _DhcpScreenState extends State<DhcpScreen> {
     try {
       await widget.service
           .setDhcpReservation(mac: chosen.mac, ipv4: chosen.ipv4, enabled: true);
+      // Give the router a beat to persist before we read it back - the
+      // static-dhcp-table does not include the new entry if we race.
+      await Future.delayed(const Duration(milliseconds: 1500));
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${chosen.displayName}: ${chosen.ipv4} reserved')));
+      final reservations = await widget.service.fetchDhcpReservations();
+      final landed =
+          reservations.any((r) => r.mac.toLowerCase() == chosen.mac.toLowerCase());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(landed
+            ? '${chosen.displayName}: ${chosen.ipv4} reserved'
+            : 'Router accepted the request but nothing landed in the table. Tap refresh.'),
+        duration: Duration(seconds: landed ? 3 : 7),
+      ));
       await _refresh();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Reserve failed: $e')));
+          SnackBar(
+            content: Text('Reserve failed: $e'),
+            duration: const Duration(seconds: 7),
+          ),
+        );
         setState(() => _loading = false);
       }
     }

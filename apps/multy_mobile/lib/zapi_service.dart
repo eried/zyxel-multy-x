@@ -285,8 +285,11 @@ extension ZapiFeatures on ZapiService {
   }
 
   /// Add (or update) one reservation. Setting `enabled: false` is Zyxel's
-  /// convention for remove.
-  Future<void> setDhcpReservation({
+  /// convention for remove. Returns the raw router reply so the UI can
+  /// render an exact status line instead of assuming success - the first
+  /// attempt against this router silently refused to persist and the
+  /// vanilla success check never caught it.
+  Future<Map<String, dynamic>> setDhcpReservation({
     required String mac,
     required String ipv4,
     bool enabled = true,
@@ -313,10 +316,12 @@ extension ZapiFeatures on ZapiService {
     final reply = await _send(body);
     final rr = reply['rpc-reply'];
     if (rr is Map && rr['rpc-error'] is Map) {
-      final code =
-          ((rr['rpc-error'] as Map)['error-message'] as Map?)?['text'] ?? '?';
-      throw ZapiTransportError('router error $code');
+      final err = rr['rpc-error'] as Map;
+      final msg = (err['error-message'] as Map?)?['text']?.toString() ??
+          err.toString();
+      throw ZapiTransportError('router error: $msg');
     }
+    return Map<String, dynamic>.from(reply);
   }
 
   Future<PortForwardStatus> fetchPortForwards() async {
@@ -325,6 +330,10 @@ extension ZapiFeatures on ZapiService {
     return PortForwardStatus.fromJson(r);
   }
 
+  /// Payload shape matches StructInputAddRule in the stock app -
+  /// previous attempt was missing `enable` and used a bool for
+  /// `support-service` where the router demands an array (an empty
+  /// list means "no system-reserved service").
   Future<void> addPortForward({
     required String service,
     required String protocol, // "tcp" | "udp" | "tcpandudp"
@@ -332,15 +341,19 @@ extension ZapiFeatures on ZapiService {
     required int internalPort,
     required String localIp,
     int? externalPortEnd,
+    int serviceIndex = 1,
+    bool enable = true,
   }) async {
     final input = <String, dynamic>{
+      'enable': enable,
       'service': service,
       'protocol': protocol,
       'external-port': externalPort,
       'external-port-end': externalPortEnd ?? externalPort,
       'internal-port': internalPort,
       'local-ip': localIp,
-      'support-service': false,
+      'service-index': serviceIndex,
+      'support-service': const <String>[],
     };
     await rpc('add-rule',
         'urn:zyxel:cpe:applications:zyxel-applications-nat-general',
@@ -350,7 +363,7 @@ extension ZapiFeatures on ZapiService {
   Future<void> removePortForward(int serviceIndex) async {
     await rpc('remove-rule',
         'urn:zyxel:cpe:applications:zyxel-applications-nat-general',
-        input: {'index': serviceIndex});
+        input: {'service-index': serviceIndex});
   }
 }
 
