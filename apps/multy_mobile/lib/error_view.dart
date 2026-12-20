@@ -50,19 +50,46 @@ class RouterErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    final child = Column(
+    final titleStyle = compact
+        ? Theme.of(context).textTheme.titleSmall
+        : Theme.of(context).textTheme.titleMedium;
+
+    // Headline + inline (i) info button on one baseline. The button
+    // opens a dialog with the full exception text and a Copy action
+    // for bug reports; keeping it beside the headline instead of as
+    // a separate row below keeps the view compact and feels more
+    // native to the "there's a thing you can tap for more" pattern.
+    final headlineRow = Row(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Flexible(
+          child: Text(_headline,
+              style: titleStyle, textAlign: TextAlign.center),
+        ),
+        const SizedBox(width: 4),
+        InkResponse(
+          onTap: () => _showDetailsDialog(context, error),
+          radius: 20,
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Icon(Icons.info_outline,
+                size: 18, color: c.onSurfaceVariant),
+          ),
+        ),
+      ],
+    );
+
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (!compact) ...[
           Icon(Icons.cloud_off, size: 48, color: c.onSurfaceVariant),
           const SizedBox(height: 16),
         ],
-        Text(_headline,
-            style: compact
-                ? Theme.of(context).textTheme.titleSmall
-                : Theme.of(context).textTheme.titleMedium,
-            textAlign: TextAlign.center),
+        headlineRow,
         const SizedBox(height: 8),
         Text('Check the Wi-Fi and try again.',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -74,22 +101,23 @@ class RouterErrorView extends StatelessWidget {
           icon: const Icon(Icons.refresh),
           label: const Text('Retry'),
         ),
-        const SizedBox(height: 6),
-        TextButton.icon(
-          onPressed: () => _showDetailsDialog(context, error),
-          icon: Icon(Icons.info_outline, size: 18, color: c.onSurfaceVariant),
-          label: Text('View details',
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: c.onSurfaceVariant)),
-        ),
       ],
     );
 
-    return SingleChildScrollView(
-      padding: compact
-          ? const EdgeInsets.all(16)
-          : const EdgeInsets.fromLTRB(24, 48, 24, 24),
-      child: child,
+    // Compact variant lives inside a card the parent provides, so a
+    // plain centered column is enough. Full variant centers in the
+    // parent's available space without any scroll ancestor: the whole
+    // view is short now that Details is a dialog, so centering is the
+    // right default.
+    if (compact) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Center(child: content),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Center(child: content),
     );
   }
 }
