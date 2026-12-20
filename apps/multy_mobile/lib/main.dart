@@ -501,7 +501,6 @@ class _SiteScreenState extends State<SiteScreen> {
     final ok = await showDestructiveConfirm(
       context,
       title: 'Reboot router?',
-      icon: Icons.restart_alt,
       confirmLabel: 'Reboot',
       content: const Text(
         'Offline for about 90 seconds. Every device disconnects.',
@@ -1728,7 +1727,6 @@ class _DhcpScreenState extends State<DhcpScreen> {
     final ok = await showDestructiveConfirm(
       context,
       title: 'Remove reservation ${r.ip}?',
-      icon: Icons.delete_sweep_outlined,
       confirmLabel: 'Remove',
       content: Text(
         '${r.mac} will go back to getting a random IP from the DHCP pool.',
@@ -1888,7 +1886,6 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     final ok = await showDestructiveConfirm(
       context,
       title: 'Delete "${r.service}"?',
-      icon: Icons.delete_sweep_outlined,
       confirmLabel: 'Delete',
       content: Column(
         mainAxisSize: MainAxisSize.min,

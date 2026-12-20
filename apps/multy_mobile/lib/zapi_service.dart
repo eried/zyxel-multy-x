@@ -380,12 +380,11 @@ extension ZapiFeatures on ZapiService {
     int? serviceIndex,
     bool enable = true,
   }) async {
-    // Matches the stock app's StructInputAddRule payload exactly:
-    // only enable / protocol / service / local-ip / external-port /
-    // external-port-end. Anything else (internal-port, service-index,
-    // support-service) was being dropped or confusing the router —
-    // earlier writes landed as external-port=0 and sometimes split
-    // into duplicates.  The router picks the service-index itself.
+    // Match the stock app's StructInputAddRule payload exactly:
+    // no internal-port, no service-index, no support-service. The
+    // router copies internal = external automatically and picks its
+    // own service-index. Extras triggered duplicate inserts with
+    // external-port=0 before.
     final input = <String, dynamic>{
       'enable': enable,
       'protocol': protocol,

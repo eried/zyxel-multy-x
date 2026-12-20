@@ -89,7 +89,7 @@ class LeadingBadge extends StatelessWidget {
 
 // ─── Protocol pill ──────────────────────────────────────────────────────
 //
-// Shows TCP / UDP / BOTH / ICMP with the band colors from AppPalette.
+// Shows TCP / UDP / TCP+UDP / ICMP with the band colors from AppPalette.
 // Used in port-forward row subtitles and delete dialog so users never
 // see raw "TCPANDUDP" again.
 
@@ -118,7 +118,7 @@ class ProtocolPill extends StatelessWidget {
   String _label() {
     switch (protocol.toLowerCase()) {
       case 'tcpandudp':
-        return 'BOTH';
+        return 'TCP+UDP';
       case 'tcp':
         return 'TCP';
       case 'udp':
@@ -374,21 +374,21 @@ class ErrorCard extends StatelessWidget {
 //
 // Returns true when the user confirms. All destructive confirmations
 // should go through this instead of hand-rolling AlertDialog so the
-// "wrecking ball" icon and error-tinted button stay uniform.
+// title layout and error-tinted button stay uniform. No icon above
+// the title — the title + red button already carry enough weight,
+// and the extra chrome made every delete dialog feel heavy.
 
 Future<bool> showDestructiveConfirm(
   BuildContext context, {
   required String title,
   required Widget content,
   required String confirmLabel,
-  IconData icon = Icons.warning_amber_rounded,
 }) async {
   final cs = Theme.of(context).colorScheme;
   final r = await showDialog<bool>(
     context: context,
     builder: (dctx) => AlertDialog(
-      icon: Icon(icon, color: cs.error, size: 32),
-      title: Text(title, textAlign: TextAlign.center),
+      title: Text(title),
       content: content,
       actions: [
         TextButton(
