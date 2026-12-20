@@ -38,7 +38,9 @@ jobs:
 
       - name: Flutter test (unit only)
         working-directory: apps/multy_mobile
-        run: flutter test test/mac_vendor_test.dart
+        run: |
+          flutter test test/mac_vendor_test.dart
+          flutter test test/wifi_grouping_test.dart
 
       - name: Android debug build
         working-directory: apps/multy_mobile
