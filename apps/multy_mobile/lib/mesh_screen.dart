@@ -372,7 +372,7 @@ class _MeshScreenState extends State<MeshScreen> {
                         overflow: TextOverflow.ellipsis),
                     Text(n.sublabel,
                         style: theme.textTheme.bodySmall?.copyWith(
-                            color: Colors.grey.shade600)),
+                            color: theme.colorScheme.onSurfaceVariant)),
                   ],
                 ),
               ),
@@ -408,16 +408,19 @@ class _MeshScreenState extends State<MeshScreen> {
     );
   }
 
-  Widget _kv(String k, String v) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(children: [
-          SizedBox(
-              width: 100,
-              child: Text(k,
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13))),
-          Expanded(child: SelectableText(v.isEmpty ? '-' : v)),
-        ]),
-      );
+  Widget _kv(String k, String v) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(children: [
+        SizedBox(
+            width: 100,
+            child: Text(k,
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13))),
+        Expanded(child: SelectableText(v.isEmpty ? '-' : v)),
+      ]),
+    );
+  }
 }
 
 // ───── Palette ──────────────────────────────────────────────────────────────

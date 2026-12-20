@@ -1,5 +1,5 @@
 name: multy_mobile
-description: Open-source client for Zyxel Multy X (WSQ50).
+description: OpenMulty — open-source client for Zyxel Multy (WSQ50 + WSQ20).
 publish_to: 'none'
 version: 1.0.0+1
 

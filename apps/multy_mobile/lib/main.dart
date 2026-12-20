@@ -24,7 +24,7 @@ class MultyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Multy X',
+      title: 'OpenMulty',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
         useMaterial3: true,
@@ -186,11 +186,11 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Spacer(),
-              Text('Multy X',
+              Text('OpenMulty',
                   style: Theme.of(context).textTheme.displaySmall,
                   textAlign: TextAlign.center),
               const SizedBox(height: 8),
-              Text('Open-source client for Zyxel mesh',
+              Text('Open-source client for Zyxel Multy',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant),
                   textAlign: TextAlign.center),
@@ -305,7 +305,7 @@ class _HomeShellState extends State<HomeShell> {
     if (jid == null) {
       return Scaffold(
         appBar: AppBar(
-          title: const Text('Multy X'),
+          title: const Text('OpenMulty'),
           actions: [
             IconButton(
                 onPressed: widget.onLogout, icon: const Icon(Icons.logout)),
@@ -394,7 +394,7 @@ class _RouterPickerSheet extends StatelessWidget {
                       Icons.router,
                       color: p.isOnline
                           ? Theme.of(context).colorScheme.primary
-                          : Colors.grey,
+                          : AppPalette.offline,
                     ),
                     title: Text(p.displayName),
                     subtitle: Text(
@@ -661,7 +661,7 @@ class _SiteScreenState extends State<SiteScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(children: [
                   Icon(n.enabled ? Icons.wifi : Icons.wifi_off,
-                      size: 20, color: n.enabled ? null : Colors.grey),
+                      size: 20, color: n.enabled ? null : AppPalette.offline),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -707,7 +707,7 @@ class _SiteScreenState extends State<SiteScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),
                 child: Row(children: [
-                  const Icon(Icons.circle, size: 10, color: Colors.green),
+                  const Icon(Icons.circle, size: 10, color: AppPalette.online),
                   const SizedBox(width: 8),
                   Text(e.model),
                 ]),
@@ -750,13 +750,16 @@ class _SiteScreenState extends State<SiteScreen> {
     );
   }
 
-  Widget _kv(String k, String v) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(children: [
-          SizedBox(width: 110, child: Text(k, style: const TextStyle(color: Colors.grey))),
-          Expanded(child: SelectableText(v.isEmpty ? '-' : v)),
-        ]),
-      );
+  Widget _kv(String k, String v) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(children: [
+        SizedBox(width: 110, child: Text(k, style: TextStyle(color: cs.onSurfaceVariant))),
+        Expanded(child: SelectableText(v.isEmpty ? '-' : v)),
+      ]),
+    );
+  }
 }
 
 // ───── Devices ──────────────────────────────────────────────────────────────
@@ -924,7 +927,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
             hintText: 'Filter by name, IP, MAC, vendor...',
             border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: Colors.grey.shade300)),
+                borderSide: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
             contentPadding: const EdgeInsets.symmetric(vertical: 10),
           ),
           onChanged: (v) => setState(() => _query = v),
@@ -1396,7 +1399,7 @@ class _WifiScreenState extends State<WifiScreen> {
                 Icon(n.enabled ? Icons.wifi : Icons.wifi_off,
                     color: n.enabled
                         ? Theme.of(ctx).colorScheme.primary
-                        : Colors.grey),
+                        : AppPalette.offline),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(n.ssid,
@@ -1420,13 +1423,16 @@ class _WifiScreenState extends State<WifiScreen> {
     );
   }
 
-  Widget _kv(String k, String v) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(children: [
-          SizedBox(width: 90, child: Text(k, style: const TextStyle(color: Colors.grey))),
-          Expanded(child: Text(v.isEmpty ? '-' : v)),
-        ]),
-      );
+  Widget _kv(String k, String v) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(children: [
+        SizedBox(width: 90, child: Text(k, style: TextStyle(color: cs.onSurfaceVariant))),
+        Expanded(child: Text(v.isEmpty ? '-' : v)),
+      ]),
+    );
+  }
 }
 
 // ───── WiFi edit screen ─────────────────────────────────────────────────────

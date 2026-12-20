@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import 'ui_tokens.dart';
 import 'zapi_service.dart';
 
 // "All settings" screen: discovers which optional features the router
@@ -123,14 +124,15 @@ class _ManageScreenState extends State<ManageScreen> {
     final r = _results['firewall'];
     final enabled = r?.ok == true;
     final bool? current = enabled ? _firewallEnabled(r!.body!) : null;
+    final cs = Theme.of(context).colorScheme;
     return Card(
       child: ListTile(
         leading: Icon(Icons.security,
-            color: enabled ? Theme.of(context).colorScheme.primary : Colors.grey),
+            color: enabled ? cs.primary : AppPalette.offline),
         title: const Text('Firewall'),
         subtitle: Text(_firewallSubtitle(r),
             style: TextStyle(
-                color: enabled ? null : Colors.grey, fontSize: 12)),
+                color: enabled ? null : cs.onSurfaceVariant, fontSize: 12)),
         trailing: r == null
             ? const SizedBox(
                 width: 20, height: 20,
@@ -140,7 +142,7 @@ class _ManageScreenState extends State<ManageScreen> {
                     value: current ?? false,
                     onChanged: _firewallBusy ? null : _toggleFirewall,
                   )
-                : Icon(Icons.block, color: Colors.grey.shade400, size: 20)),
+                : Icon(Icons.block, color: cs.onSurfaceVariant, size: 20)),
         onTap: enabled ? () => _showRaw('Firewall', r!.body!) : null,
       ),
     );
@@ -206,21 +208,22 @@ class _ManageScreenState extends State<ManageScreen> {
   Widget _tile(String key, IconData icon, String title, String subtitle) {
     final r = _results[key];
     final enabled = r?.ok == true;
+    final cs = Theme.of(context).colorScheme;
     return Card(
       child: ListTile(
         leading: Icon(icon,
-            color: enabled ? Theme.of(context).colorScheme.primary : Colors.grey),
+            color: enabled ? cs.primary : AppPalette.offline),
         title: Text(title),
         subtitle: Text(subtitle,
             style: TextStyle(
-                color: enabled ? null : Colors.grey, fontSize: 12)),
+                color: enabled ? null : cs.onSurfaceVariant, fontSize: 12)),
         trailing: r == null
             ? const SizedBox(
                 width: 20, height: 20,
                 child: CircularProgressIndicator(strokeWidth: 2))
             : (enabled
                 ? const Icon(Icons.chevron_right)
-                : Icon(Icons.block, color: Colors.grey.shade400, size: 20)),
+                : Icon(Icons.block, color: cs.onSurfaceVariant, size: 20)),
         onTap: enabled ? () => _showRaw(title, r!.body!) : null,
       ),
     );
