@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'ui_tokens.dart';
 import 'zapi_service.dart';
@@ -109,6 +110,26 @@ class _ManageScreenState extends State<ManageScreen> {
               child: Text(
                 'Tap an available row to see raw config.',
                 style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.info_outline),
+                title: const Text('About OpenMulty'),
+                subtitle: Text(
+                  'Open-source client for Zyxel Multy. Tap to view on GitHub.',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+                trailing: const Icon(Icons.open_in_new, size: 18),
+                onTap: () async {
+                  final uri = Uri.parse(
+                      'https://github.com/eried/zyxel-multy-x');
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                },
               ),
             ),
           ],
