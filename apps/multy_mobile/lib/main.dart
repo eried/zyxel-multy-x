@@ -415,18 +415,16 @@ class _HomeShellState extends State<HomeShell> {
         onAddRouter: _promptRouterJid,
       ),
       // Stack keeps the banner as an overlay so content does not shift
-      // down when connectivity drops. The banner floats above the
-      // status bar strip via its own SafeArea(top:true); the screens
-      // sit under it full-height. A short page top padding keeps a
-      // screen's AppBar from being hidden by the banner while the
-      // layout stays frozen regardless of online / offline state.
+      // down when connectivity drops. It floats just above the bottom
+      // NavigationBar so the inner-screen AppBar (title, refresh,
+      // logout) stays visible and tappable while offline.
       body: Stack(
         children: [
           Positioned.fill(child: screens[_tab]),
           Positioned(
-            top: 0,
             left: 0,
             right: 0,
+            bottom: 0,
             child: ConnectivityBanner(service: service),
           ),
         ],
@@ -575,23 +573,64 @@ class _SiteScreenState extends State<SiteScreen> {
       _loading = true;
       _error = null;
     });
+    // Sys first, so the header stops saying "Connecting…" as soon as the
+    // router replied at all. Then surface each follow-up card the moment
+    // its own call returns and don't let a slow or wedged one block the
+    // rest. 45 s per call covers the 60 s XMPP data_model drain worst
+    // case with headroom.
+    const t = Duration(seconds: 45);
+    debugPrint('[Site] refresh start jid=${widget.service.routerJid}');
     try {
-      // Sequential — Kotlin bridge opens/closes its own socket per call; cheap
-      // enough for a one-shot refresh, and keeps the Zyxel rate-limiter happy.
-      final sys = await widget.service.fetchSystemState();
-      final bssList = await widget.service.fetchWifiBssList();
-      final ext =
-          await widget.service.fetchExtenders(mainRouterModel: sys.model);
-      final devs = await widget.service.fetchNetworkDevices();
+      final sys = await widget.service.fetchSystemState().timeout(t);
+      debugPrint('[Site] fetchSystemState ok model=${sys.model}');
       if (!mounted) return;
       setState(() {
         _state = sys;
-        _wifiNetworks = groupWifiBssByNetwork(bssList);
-        _extenders = ext;
-        _onlineDevices = devs.where((d) => d.online).length;
-        _totalDevices = devs.length;
         _fetchedAt = DateTime.now();
       });
+
+      Future<void> wifi() async {
+        try {
+          final bss = await widget.service.fetchWifiBssList().timeout(t);
+          if (!mounted) return;
+          setState(() => _wifiNetworks = groupWifiBssByNetwork(bss));
+        } catch (e) {
+          debugPrint('[Site] fetchWifiBssList failed: $e');
+        }
+      }
+
+      Future<void> mesh() async {
+        try {
+          final ext = await widget.service
+              .fetchExtenders(mainRouterModel: sys.model)
+              .timeout(t);
+          if (!mounted) return;
+          setState(() => _extenders = ext);
+        } catch (e) {
+          debugPrint('[Site] fetchExtenders failed: $e');
+        }
+      }
+
+      Future<void> devices() async {
+        try {
+          final devs = await widget.service.fetchNetworkDevices().timeout(t);
+          if (!mounted) return;
+          setState(() {
+            _onlineDevices = devs.where((d) => d.online).length;
+            _totalDevices = devs.length;
+          });
+        } catch (e) {
+          debugPrint('[Site] fetchNetworkDevices failed: $e');
+        }
+      }
+
+      // Serial, not Future.wait: the Zyxel XMPP broker returns SASL
+      // <not-authorized/> when the same user auths twice in parallel,
+      // so overlapping calls kill each other even though the router
+      // would happily answer any single one.
+      await wifi();
+      await mesh();
+      await devices();
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {

@@ -63,12 +63,11 @@ class _ConnectivityBannerState extends State<ConnectivityBanner> {
     return Material(
       color: cs.errorContainer,
       child: SafeArea(
-        // The banner sits at the very top of the Scaffold body, above
-        // every inner-screen AppBar, so it is the thing that owns the
-        // status-bar strip. top:true pushes the row below the clock
-        // and notification icons; without it the text ran under the
-        // system bar and looked like part of it.
-        bottom: false,
+        // The banner now sits above the bottom NavigationBar, not at
+        // the top: the system status bar is irrelevant here, but bottom
+        // insets (gesture bar, display cutouts) still have to be
+        // respected so the text doesn't sit on top of the pill.
+        top: false,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Row(
