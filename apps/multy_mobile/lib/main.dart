@@ -13,6 +13,7 @@ import 'lan_scan.dart';
 import 'mac_vendor.dart';
 import 'manage_screen.dart';
 import 'mesh_screen.dart';
+import 'openmulty_mark.dart';
 import 'ui_tokens.dart';
 import 'zapi_service.dart';
 
@@ -186,10 +187,8 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Spacer(),
-              Text('OpenMulty',
-                  style: Theme.of(context).textTheme.displaySmall,
-                  textAlign: TextAlign.center),
-              const SizedBox(height: 8),
+              const Center(child: OpenMultyMark(size: 160)),
+              const SizedBox(height: 18),
               Text('Open-source client for Zyxel Multy',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant),
