@@ -162,6 +162,32 @@ enum ZyxelXmpp {
       return drain(until: { $0.range(of: needle) != nil }, timeoutMs: timeoutMs)
     }
 
+    #if DEBUG
+      private static var loggedCipher = false
+
+      /// Debug-only: log the negotiated TLS suite once per process. We rely
+      /// on the CFNetwork default list still containing AES256-SHA (the only
+      /// suite the Zyxel broker speaks); if an OS update drops it, the
+      /// handshake fails and this line shows what changed.
+      func logNegotiatedCipherOnce() {
+        guard !Conn.loggedCipher else { return }
+        Conn.loggedCipher = true
+        let key = Stream.PropertyKey(kCFStreamPropertySSLContext as String)
+        guard let any = input.property(forKey: key) else {
+          NSLog("[XmppBridge] TLS: no SSL context on stream")
+          return
+        }
+        let ctx = any as! SSLContext
+        var suite: SSLCipherSuite = 0
+        var proto: SSLProtocol = .sslProtocolUnknown
+        SSLGetNegotiatedCipher(ctx, &suite)
+        SSLGetNegotiatedProtocolVersion(ctx, &proto)
+        let name = suite == SSLCipherSuite(TLS_RSA_WITH_AES_256_CBC_SHA)
+          ? "TLS_RSA_WITH_AES_256_CBC_SHA" : String(format: "0x%04X", suite)
+        NSLog("[XmppBridge] TLS negotiated cipher=%@ protocol=%d", name, proto.rawValue)
+      }
+    #endif
+
     func close() {
       input.close()
       output.close()
@@ -221,6 +247,9 @@ enum ZyxelXmpp {
 
     try c.write(streamOpen(host))
     _ = c.drain("</stream:features>", timeoutMs: 6_000)
+    #if DEBUG
+      if useTls { c.logNegotiatedCipherOnce() }
+    #endif
 
     var plain = Data([0])
     plain.append(Data(xmppUser.utf8))
