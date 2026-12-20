@@ -204,12 +204,20 @@ class _MeshScreenState extends State<MeshScreen> {
             )
           : _system == null
               ? const Center(child: CircularProgressIndicator())
-              : _MeshWorld(
-                  key: _worldKey,
-                  system: _system!,
-                  extenders: _extenders ?? const [],
-                  devices: _filteredDevices(),
-                  onTapNode: _openSheet,
+              : Stack(
+                  children: [
+                    _MeshWorld(
+                      key: _worldKey,
+                      system: _system!,
+                      extenders: _extenders ?? const [],
+                      devices: _filteredDevices(),
+                      onTapNode: _openSheet,
+                    ),
+                    const Positioned(
+                      left: 12, right: 12, bottom: 12,
+                      child: _SignalLegend(),
+                    ),
+                  ],
                 ),
     );
   }
@@ -1373,4 +1381,60 @@ class _MeshPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MeshPainter old) => true;
+}
+
+// Four colored dots in a pill: strong/good/weak/offline. The same
+// thresholds the backhaul colorer uses in _backhaulQualityColor —
+// keep them aligned if that function changes.
+class _SignalLegend extends StatelessWidget {
+  const _SignalLegend();
+
+  @override
+  Widget build(BuildContext context) {
+    const items = [
+      (Color(0xFF16A34A), 'Strong'),
+      (Color(0xFFCA8A04), 'Good'),
+      (Color(0xFFE11D48), 'Weak'),
+      (Color(0xFF9CA3AF), 'Offline'),
+    ];
+    return IgnorePointer(
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.9),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x14000000),
+                blurRadius: 8,
+                offset: Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Container(
+                  width: 10, height: 10,
+                  decoration: BoxDecoration(
+                    color: items[i].$1,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  items[i].$2,
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
