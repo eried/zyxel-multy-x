@@ -14,6 +14,7 @@ import 'mac_vendor.dart';
 import 'manage_screen.dart';
 import 'mesh_screen.dart';
 import 'openmulty_mark.dart';
+import 'parental_screen.dart';
 import 'signal_quality.dart';
 import 'ui_tokens.dart';
 import 'zapi_service.dart';
@@ -595,6 +596,17 @@ class _SiteScreenState extends State<SiteScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => PortForwardScreen(service: widget.service))),
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.block),
+                title: const Text('Parental control'),
+                subtitle: const Text('Block devices by MAC'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) =>
+                        ParentalControlScreen(service: widget.service))),
               ),
             ),
             Card(
