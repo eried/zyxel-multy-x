@@ -642,7 +642,7 @@ class _SiteScreenState extends State<SiteScreen> {
   }
 
   /// Short one-liner the switcher header shows under the nickname.
-  /// Prefers "<model> · online N min ago" when the Site refresh has
+  /// Prefers "`<model>` · online N min ago" when the Site refresh has
   /// a snapshot; falls back to the JID or a generic status when the
   /// screen is still loading or an error is in play.
   String _switcherStatusLine() {

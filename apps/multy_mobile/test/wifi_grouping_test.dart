@@ -95,8 +95,8 @@ void main() {
           'if-ssid:base-interface': 'wifi0',
           'if-ssid:security': 'WPA2-Personal',
           'if-ssid:ssid-mode': 'ap',
-          ?'admin-status': adminStatus,
-          ?'enabled': legacyEnabled,
+          if (adminStatus != null) 'admin-status': adminStatus,
+          if (legacyEnabled != null) 'enabled': legacyEnabled,
         };
 
     test('admin-status "up" → enabled: true', () {
