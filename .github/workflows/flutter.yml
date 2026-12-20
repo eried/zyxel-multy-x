@@ -53,6 +53,8 @@ jobs:
           flutter test test/signal_quality_test.dart
           flutter test test/connected_device_test.dart
           flutter test test/extender_dedupe_test.dart
+          flutter test test/system_state_test.dart
+          flutter test test/port_forward_test.dart
 
       - name: Android debug build
         working-directory: apps/multy_mobile
