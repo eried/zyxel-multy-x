@@ -236,6 +236,32 @@ extension ZapiFeatures on ZapiService {
     await rpc('system-restart', 'urn:zyxel:cpe:system:zyxel-system');
   }
 
+  /// RPC: block a MAC address at the IPv4 firewall for `lastingTime`
+  /// seconds. Zyxel's stock app defaults to 3600 (1 hour). Pattern +
+  /// namespace reversed from StructInputBlock in the stock app.
+  Future<Map<String, dynamic>> blockDeviceMac(
+    String mac, {
+    int lastingTimeSeconds = 3600,
+  }) async {
+    return await rpc(
+      'block',
+      'urn:zyxel:cpe:applications:zyxel-applications-ipv4-firewall',
+      input: {
+        'mac-address': mac,
+        'lasting-time': lastingTimeSeconds,
+      },
+    );
+  }
+
+  /// RPC: lift the block on a previously blocked MAC address.
+  Future<Map<String, dynamic>> unblockDeviceMac(String mac) async {
+    return await rpc(
+      'unblock',
+      'urn:zyxel:cpe:applications:zyxel-applications-ipv4-firewall',
+      input: {'mac-address': mac},
+    );
+  }
+
   /// Non-destructive feature probes — each returns the raw JSON config if
   /// the module exists, or null if the router refuses it (ACL / absent).
   // Namespaces come from the stock app's EnumNamespace.java. Root names

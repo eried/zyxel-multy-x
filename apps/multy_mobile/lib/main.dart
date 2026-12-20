@@ -1085,16 +1085,22 @@ class _DevicesScreenState extends State<DevicesScreen> {
               ListTile(
                 leading: const Icon(Icons.bookmark_add),
                 title: const Text('Reserve DHCP for selected'),
-                subtitle: const Text('Writes one reservation per device (coming soon)'),
-                enabled: false,
-                onTap: null,
+                subtitle: Text(
+                    'Pin each device to its current IP (${macs.length})'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _confirmReserveDhcp(macs);
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.block),
                 title: const Text('Block in firewall'),
-                subtitle: const Text('Adds MAC filter rule (coming soon)'),
-                enabled: false,
-                onTap: null,
+                subtitle: Text(
+                    'Temporarily block internet for ${macs.length} devices'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _confirmBlock(macs);
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.deselect),
@@ -1113,12 +1119,181 @@ class _DevicesScreenState extends State<DevicesScreen> {
 
   void _copyMacs(List<String> macs) {
     final text = macs.join('\n');
-    // Use the native clipboard without pulling in another import.
-    // ignore: deprecated_member_use_from_same_package
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('${macs.length} MACs copied')),
     );
+  }
+
+  List<ConnectedDevice> _resolve(List<String> macs) {
+    final src = _devices ?? const <ConnectedDevice>[];
+    final idx = {for (final d in src) d.mac.toLowerCase(): d};
+    return [for (final m in macs) if (idx[m.toLowerCase()] != null) idx[m.toLowerCase()]!];
+  }
+
+  Future<void> _confirmReserveDhcp(List<String> macs) async {
+    final targets = _resolve(macs).where((d) => d.ipv4.isNotEmpty).toList();
+    final skipped = macs.length - targets.length;
+
+    if (targets.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:
+            Text('None of the selected devices have an IP to pin yet.'),
+      ));
+      return;
+    }
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        title: const Text('Reserve DHCP'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+                'Pin each device below to the IP it currently holds. '
+                'This writes ${targets.length} reservation${targets.length == 1 ? '' : 's'}.'),
+            if (skipped > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('$skipped selected device(s) have no IP and will be skipped.',
+                    style: const TextStyle(color: Colors.orange)),
+              ),
+            const SizedBox(height: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: Scrollbar(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final d in targets)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Text(
+                            '• ${d.displayName}  →  ${d.ipv4}',
+                            style: const TextStyle(fontSize: 13)),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dctx, true),
+              child: const Text('Reserve')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+
+    var ok = 0, fail = 0;
+    for (final d in targets) {
+      try {
+        await widget.service.setDhcpReservation(mac: d.mac, ipv4: d.ipv4);
+        ok++;
+      } catch (_) {
+        fail++;
+      }
+    }
+    if (!mounted) return;
+    setState(_selected.clear);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('Reserved $ok ${ok == 1 ? 'device' : 'devices'}'
+          '${fail > 0 ? ' · $fail failed' : ''}'),
+      duration: const Duration(seconds: 6),
+    ));
+    await _refresh();
+  }
+
+  Future<void> _confirmBlock(List<String> macs) async {
+    final targets = _resolve(macs);
+    if (targets.isEmpty) return;
+
+    int durationMinutes = 60;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => StatefulBuilder(
+        builder: (dctx, setDlg) => AlertDialog(
+          title: const Text('Block in firewall'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Block ${targets.length} device${targets.length == 1 ? '' : 's'} '
+                  'from reaching the internet for the chosen window. '
+                  'The router lifts the block automatically when the timer runs out.'),
+              const SizedBox(height: 12),
+              const Text('Duration', style: TextStyle(fontWeight: FontWeight.w600)),
+              Wrap(
+                spacing: 6,
+                children: [15, 30, 60, 120, 240, 480].map((m) {
+                  return ChoiceChip(
+                    label: Text(m < 60 ? '${m}m' : '${m ~/ 60}h'),
+                    selected: durationMinutes == m,
+                    onSelected: (_) => setDlg(() => durationMinutes = m),
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 200),
+                child: Scrollbar(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final d in targets)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Text('• ${d.displayName}  (${d.mac})',
+                              style: const TextStyle(fontSize: 13)),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dctx, false),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () => Navigator.pop(dctx, true),
+              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              child: const Text('Block'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirm != true) return;
+
+    final seconds = durationMinutes * 60;
+    var ok = 0, fail = 0;
+    for (final d in targets) {
+      try {
+        await widget.service.blockDeviceMac(d.mac, lastingTimeSeconds: seconds);
+        ok++;
+      } catch (_) {
+        fail++;
+      }
+    }
+    if (!mounted) return;
+    setState(_selected.clear);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('Blocked $ok ${ok == 1 ? 'device' : 'devices'}'
+          '${fail > 0 ? ' · $fail failed' : ''} for '
+          '${durationMinutes < 60 ? '${durationMinutes}m' : '${durationMinutes ~/ 60}h'}'),
+      duration: const Duration(seconds: 6),
+    ));
   }
 }
 
