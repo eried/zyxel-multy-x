@@ -517,7 +517,7 @@ class _SiteScreenState extends State<SiteScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Reboot failed: $e')));
+            SnackBar(content: Text("Reboot didn't go through: $e")));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -1511,7 +1511,7 @@ class _EditWifiScreenState extends State<EditWifiScreen> {
           content: Text('Saved. Devices will reconnect in a few seconds.')));
       Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) _snack('Save failed: $e');
+      if (mounted) _snack("Couldn't save: $e");
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1720,7 +1720,7 @@ class _DhcpScreenState extends State<DhcpScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Reserve failed: $e'),
+            content: Text("Couldn't reserve that: $e"),
             duration: const Duration(seconds: 7),
           ),
         );
@@ -1751,7 +1751,7 @@ class _DhcpScreenState extends State<DhcpScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Remove failed: $e')));
+            SnackBar(content: Text("Couldn't remove it: $e")));
         setState(() => _loading = false);
       }
     }
@@ -1799,10 +1799,15 @@ class _DhcpScreenState extends State<DhcpScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           if (list.isEmpty)
-            const EmptySlate(
-              icon: Icons.push_pin_outlined,
-              title: 'No reservations yet',
-              subtitle: 'Reserve a device to pin its IP.',
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 60),
+              child: Center(
+                child: FilledButton.icon(
+                  onPressed: _loading ? null : _pickDeviceAndReserve,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Reserve a device'),
+                ),
+              ),
             ),
           for (final r in list)
             ListTile(
@@ -1881,7 +1886,7 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Add failed: $e')));
+            SnackBar(content: Text("Couldn't add that: $e")));
         setState(() => _loading = false);
       }
     }
@@ -1930,7 +1935,7 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Delete failed: $e')));
+            SnackBar(content: Text("Couldn't delete it: $e")));
         setState(() => _loading = false);
       }
     }
@@ -1982,10 +1987,15 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
             ]),
           ),
           if (s.rules.isEmpty)
-            const EmptySlate(
-              icon: Icons.swap_horiz,
-              title: 'No port-forward rules',
-              subtitle: 'Add one to open a port through the router.',
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 60),
+              child: Center(
+                child: FilledButton.icon(
+                  onPressed: _loading ? null : _add,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add rule'),
+                ),
+              ),
             ),
           for (final r in s.rules) _ruleTile(r),
         ],

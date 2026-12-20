@@ -6,6 +6,7 @@
 // first and then at the call sites.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 // ─── Palette ────────────────────────────────────────────────────────────
 //
@@ -399,7 +400,10 @@ Future<bool> showDestructiveConfirm(
             backgroundColor: cs.error,
             foregroundColor: cs.onError,
           ),
-          onPressed: () => Navigator.pop(dctx, true),
+          onPressed: () {
+            HapticFeedback.mediumImpact();
+            Navigator.pop(dctx, true);
+          },
           child: Text(confirmLabel),
         ),
       ],
