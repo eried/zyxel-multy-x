@@ -297,8 +297,6 @@ class _HomeShellState extends State<HomeShell> {
   final _routerCtrl = TextEditingController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  void _openRouterDrawer() => _scaffoldKey.currentState?.openDrawer();
-
   @override
   void initState() {
     super.initState();
@@ -650,16 +648,14 @@ class _SiteScreenState extends State<SiteScreen> {
     final model = s.model.isEmpty ? 'Zyxel router' : s.model;
     final at = _fetchedAt;
     if (at == null) return model;
+    return '$model · ${_relativeAge(at)}';
+  }
+
+  static String _relativeAge(DateTime at) {
     final secs = DateTime.now().difference(at).inSeconds;
-    String age;
-    if (secs < 60) {
-      age = 'just now';
-    } else if (secs < 3600) {
-      age = '${secs ~/ 60} min ago';
-    } else {
-      age = '${secs ~/ 3600} h ago';
-    }
-    return '$model · $age';
+    if (secs < 60) return 'just now';
+    if (secs < 3600) return '${secs ~/ 60} min ago';
+    return '${secs ~/ 3600} h ago';
   }
 
   Future<void> _confirmReboot() async {
@@ -786,7 +782,7 @@ class _SiteScreenState extends State<SiteScreen> {
             ),
             const SizedBox(height: 8),
             if (_fetchedAt != null)
-              Text('Last refreshed ${_fetchedAt!.toLocal().toIso8601String().substring(11, 19)}',
+              Text('Last refreshed ${_relativeAge(_fetchedAt!)}',
                   style: Theme.of(context).textTheme.bodySmall,
                   textAlign: TextAlign.center),
           ],
