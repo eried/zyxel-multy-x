@@ -1,25 +1,45 @@
-# multy-x
+# OpenMulty
 
 Open-source local client for the Zyxel Multy X (WSQ50) mesh router, built
 because the official app and MyZyxel cloud are failing and unsupported.
+Ships as **OpenMulty**, an Android (and, soon, iOS) Flutter app plus a
+Dart library and a cross-platform CLI.
 
 The router exposes a complete NETCONF-over-JSON management API at
-`https://<router>/zapi`. This repository is a clean-room reimplementation of
-that protocol, with a Dart library, a cross-platform CLI, and (soon) a
-Flutter app for Android and desktop. No Zyxel code, keys, or copyrighted
-assets ship here.
+`https://<router>/zapi`. This repository is a clean-room reimplementation
+of that protocol. No Zyxel code, keys, or copyrighted assets ship here.
 
-**Status:** early. Phase 0 (protocol library + CLI) runs. Phase 1 (Flutter
-app) in progress. See
-[`docs/superpowers/specs/2026-12-12-multy-x-local-client-design.md`](docs/superpowers/specs/2026-12-12-multy-x-local-client-design.md).
+**Status:** Phase 0 (protocol library + CLI) runs. Phase 1 (Android app,
+`apps/multy_mobile/`) is where the active work is — the app signs into
+MyZyxel, picks a paired router, reaches it via the cloud XMPP relay, and
+exposes site info, the device list, Mesh view, WiFi editing, DHCP
+reservations, port-forward rules, firewall toggle, firmware check and a
+read-only snapshot export. iOS target is scaffolded; the Swift XMPP
+bridge is still a stub (`cl.ried.multyx/xmpp`). CI runs the unit tests
+and an Android debug build on every push.
+See [`apps/multy_mobile/CHANGELOG.md`](apps/multy_mobile/CHANGELOG.md).
 
 ## What works today
+
+**`multyctl` CLI**
 
 - `multyctl info` — read `basic-system-info` on any WSQ50, no auth needed.
 - `multyctl modules [filter]` — browse all 192 known modules.
 - `multyctl get <module>` — read a module's running config (only on an
   **unpaired** / factory-reset unit — see below).
 - `multyctl probe` — inventory which modules the current device will serve.
+
+**OpenMulty Android app** (`apps/multy_mobile/`)
+
+- MyZyxel OAuth sign-in and paired-device listing.
+- Site view: devices online, mesh nodes and their uplinks.
+- WiFi SSID + passphrase edit (main and guest, both bands at once).
+- DHCP reservations CRUD, port-forward rules CRUD.
+- Firewall master toggle, reboot.
+- All-settings probe: firewall / QoS / parental / DDNS / WAN / UPnP /
+  firmware, each shown with its status and raw JSON on tap.
+- Export a JSON snapshot of every probed module.
+- Material 3 with a brand seed colour, dark theme follows the OS.
 
 ## The access problem (please read before resetting anything)
 
@@ -58,10 +78,11 @@ Flutter.
 | Path | What's inside |
 |---|---|
 | `packages/multy_zapi/` | Pure-Dart library and `multyctl` CLI. |
-| `app/` | Flutter GUI (Phase 1, in progress). |
+| `apps/multy_mobile/` | Flutter app (OpenMulty) — Android target shipping, iOS target scaffolded. |
 | `docs/` | Protocol docs and the design doc; `zapi-catalog.md` lists every module. |
 | `tools/` | Python helpers: APK-to-catalog extractor, Dart catalog generator, read-only router probes. |
 | `research/` | **Gitignored.** Decompiled APK and Zyxel's private keys live here and must not be published. |
+| `.github/workflows/` | CI: pub get, `flutter analyze`, unit tests, Android debug build on every PR. |
 
 ## Security
 
