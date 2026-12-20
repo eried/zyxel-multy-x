@@ -90,11 +90,6 @@ class RouterErrorView extends StatelessWidget {
           const SizedBox(height: 16),
         ],
         headlineRow,
-        const SizedBox(height: 8),
-        Text('Check the Wi-Fi and try again.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: c.onSurfaceVariant),
-            textAlign: TextAlign.center),
         const SizedBox(height: 16),
         FilledButton.icon(
           onPressed: onRetry,

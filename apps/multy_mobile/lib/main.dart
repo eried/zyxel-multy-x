@@ -414,10 +414,21 @@ class _HomeShellState extends State<HomeShell> {
             builder: (_) => RouterHistoryScreen(currentJid: jid))),
         onAddRouter: _promptRouterJid,
       ),
-      body: Column(
+      // Stack keeps the banner as an overlay so content does not shift
+      // down when connectivity drops. The banner floats above the
+      // status bar strip via its own SafeArea(top:true); the screens
+      // sit under it full-height. A short page top padding keeps a
+      // screen's AppBar from being hidden by the banner while the
+      // layout stays frozen regardless of online / offline state.
+      body: Stack(
         children: [
-          ConnectivityBanner(service: service),
-          Expanded(child: screens[_tab]),
+          Positioned.fill(child: screens[_tab]),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: ConnectivityBanner(service: service),
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
