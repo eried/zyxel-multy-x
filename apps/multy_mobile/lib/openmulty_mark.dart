@@ -3,6 +3,7 @@
 // the ring; on the launcher the adaptive icon's flat background shows
 // through, which matches the stock Multy look (one ring only).
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 class OpenMultyMark extends StatelessWidget {

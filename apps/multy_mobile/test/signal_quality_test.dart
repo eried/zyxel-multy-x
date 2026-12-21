@@ -3,6 +3,7 @@
 // signalColorFor; if the thresholds move the test fails loudly rather
 // than the UI silently lying to a user watching bars.
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:multy_mobile/signal_quality.dart';

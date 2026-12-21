@@ -11,6 +11,7 @@
 // kept the enum tag `offline` to avoid churn, surface label is
 // "Very weak".
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 enum SignalBand { strong, good, weak, offline }

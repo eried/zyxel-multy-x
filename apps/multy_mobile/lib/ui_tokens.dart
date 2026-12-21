@@ -5,6 +5,7 @@
 // If something looks slightly different between screens, fix it here
 // first and then at the call sites.
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
