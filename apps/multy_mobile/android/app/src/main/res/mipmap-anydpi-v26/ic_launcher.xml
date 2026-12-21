@@ -2,12 +2,8 @@
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
   <background android:drawable="@color/ic_launcher_background"/>
   <foreground>
-      <!-- 14% inset sits the multicolor ring just inside Pixel's
-           circular launcher mask. 10% clipped the ring top/bottom,
-           22% left a visible band of adaptive background between the
-           ring and the mask. -->
       <inset
           android:drawable="@drawable/ic_launcher_foreground"
-          android:inset="14%" />
+          android:inset="16%" />
   </foreground>
 </adaptive-icon>

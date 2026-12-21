@@ -1,7 +1,7 @@
-// OpenMulty wordmark: a single multicolor ring with OPEN/line/MULTY
-// stacked inside it. No disc behind the ring; on the launcher the
-// adaptive icon's flat background shows through, which matches the
-// stock Multy look (one ring only, no extra circle around it).
+// OpenMulty wordmark: a single multicolor ring with OPEN stacked above
+// MULTY inside it. No horizontal line between the words. No disc behind
+// the ring; on the launcher the adaptive icon's flat background shows
+// through, which matches the stock Multy look (one ring only).
 
 import 'package:flutter/material.dart';
 
@@ -49,7 +49,7 @@ class _OpenMultyPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
 
     final ringRadius = s * (33 / 68);
-    final ringWidth = ringThin ? s * (4 / 68) : s * (7 / 68);
+    final ringWidth = ringThin ? s * (3 / 68) : s * (4 / 68);
     final ringRect = Rect.fromCircle(center: center, radius: ringRadius);
     final ringPaint = Paint()
       ..shader = const LinearGradient(
@@ -62,34 +62,29 @@ class _OpenMultyPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     canvas.drawCircle(center, ringRadius, ringPaint);
 
-    final linePaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.centerLeft,
-        end: Alignment.centerRight,
-        colors: [_ringStart, _ringEnd],
-      ).createShader(Rect.fromCenter(
-        center: center,
-        width: s * (38 / 68),
-        height: 1,
-      ))
-      ..strokeWidth = s * (1.1 / 68)
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(center.dx - s * (19 / 68), center.dy),
-      Offset(center.dx + s * (19 / 68), center.dy),
-      linePaint,
-    );
+    // OPEN (regular) over MULTY (bold), tight gap, whole block centered.
+    const openFont = 9 / 68;
+    const multyFont = 15 / 68;
+    const gap = 1.2 / 68;
+    const targetW = 40 / 68;
+
+    final openH = s * openFont;    // approximate cap+descender span
+    final multyH = s * multyFont;
+    final span = openH + s * gap + multyH;
+    final top = center.dy - span / 2;
+    final openCy = top + openH / 2;
+    final multyCy = top + openH + s * gap + multyH / 2;
 
     _drawWord(canvas, "OPEN",
-        center: Offset(center.dx, center.dy - s * (7 / 68)),
-        fontSize: s * (10 / 68),
-        weight: FontWeight.w600,
-        targetWidth: s * (44 / 68));
+        center: Offset(center.dx, openCy),
+        fontSize: s * openFont,
+        weight: FontWeight.w400,
+        targetWidth: s * targetW);
     _drawWord(canvas, "MULTY",
-        center: Offset(center.dx, center.dy + s * (10 / 68)),
-        fontSize: s * (18 / 68),
-        weight: FontWeight.w900,
-        targetWidth: s * (44 / 68));
+        center: Offset(center.dx, multyCy),
+        fontSize: s * multyFont,
+        weight: FontWeight.w700,
+        targetWidth: s * targetW);
   }
 
   void _drawWord(
