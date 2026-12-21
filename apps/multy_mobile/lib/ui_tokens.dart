@@ -411,3 +411,17 @@ Future<bool> showDestructiveConfirm(
   );
   return r == true;
 }
+
+// ─── Freshness indicator ────────────────────────────────────────────────
+//
+// Short relative label for "last refreshed just now / 5 min ago / 2 h ago".
+// Site and Devices both show when their snapshot was taken; before this
+// Devices rendered the raw clock time (e.g. "13:25:07") which required
+// mental math to read. Keep both screens on one voice.
+
+String relativeAge(DateTime at) {
+  final secs = DateTime.now().difference(at).inSeconds;
+  if (secs < 60) return 'just now';
+  if (secs < 3600) return '${secs ~/ 60} min ago';
+  return '${secs ~/ 3600} h ago';
+}

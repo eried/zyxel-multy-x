@@ -657,14 +657,7 @@ class _SiteScreenState extends State<SiteScreen> {
     final model = s.model.isEmpty ? 'Zyxel router' : s.model;
     final at = _fetchedAt;
     if (at == null) return model;
-    return '$model · ${_relativeAge(at)}';
-  }
-
-  static String _relativeAge(DateTime at) {
-    final secs = DateTime.now().difference(at).inSeconds;
-    if (secs < 60) return 'just now';
-    if (secs < 3600) return '${secs ~/ 60} min ago';
-    return '${secs ~/ 3600} h ago';
+    return '$model · ${relativeAge(at)}';
   }
 
   Future<void> _confirmReboot() async {
@@ -791,7 +784,7 @@ class _SiteScreenState extends State<SiteScreen> {
             ),
             const SizedBox(height: 8),
             if (_fetchedAt != null)
-              Text('Last refreshed ${_relativeAge(_fetchedAt!)}',
+              Text('Last refreshed ${relativeAge(_fetchedAt!)}',
                   style: Theme.of(context).textTheme.bodySmall,
                   textAlign: TextAlign.center),
           ],
@@ -1080,7 +1073,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
             ),
             const Spacer(),
             if (_fetchedAt != null)
-              Text(_fetchedAt!.toLocal().toIso8601String().substring(11, 19),
+              Text(relativeAge(_fetchedAt!),
                   style: Theme.of(context).textTheme.bodySmall),
           ]),
         ),
