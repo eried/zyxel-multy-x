@@ -1835,21 +1835,28 @@ class _DhcpScreenState extends State<DhcpScreen> {
 
   Future<void> _pickDeviceAndReserve() async {
     final devices = _devices ?? const <ConnectedDevice>[];
-    if (devices.isEmpty) return;
     final reservedMacs = {
       for (final r in _reservations ?? const <DhcpReservation>[])
         r.mac.toLowerCase()
     };
+    final avail = devices
+        .where((d) =>
+            !reservedMacs.contains(d.mac.toLowerCase()) && d.ipv4.isNotEmpty)
+        .toList();
+    if (avail.isEmpty) {
+      if (!mounted) return;
+      final msg = devices.isEmpty
+          ? 'No devices reported by the router yet. Pull to refresh.'
+          : 'All known devices are already reserved.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(msg)));
+      return;
+    }
     final chosen = await showModalBottomSheet<ConnectedDevice>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (ctx) {
-        final avail = devices
-            .where((d) =>
-                !reservedMacs.contains(d.mac.toLowerCase()) &&
-                d.ipv4.isNotEmpty)
-            .toList();
         return SizedBox(
           height: MediaQuery.of(ctx).size.height * 0.7,
           child: ListView.builder(

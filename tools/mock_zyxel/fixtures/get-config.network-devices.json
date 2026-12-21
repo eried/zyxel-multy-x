@@ -1,0 +1,72 @@
+{
+  "status": "SUCCESS",
+  "data": {
+    "device": [
+      {
+        "id": "11:22:33:44:55:01",
+        "device-name": "pixel-test",
+        "host-name": "pixel-test",
+        "ipv4-address": "192.168.212.80",
+        "alive-status": true,
+        "connection-type": "wireless",
+        "wifi-status": {"radio": "5G", "rssi": 85},
+        "al-mac": "aa:bb:cc:dd:ee:00",
+        "host-type": "phone",
+        "manufacturer": "Google",
+        "os-type": "android"
+      },
+      {
+        "id": "11:22:33:44:55:02",
+        "device-name": "office-laptop",
+        "host-name": "office-laptop",
+        "ipv4-address": "192.168.212.81",
+        "alive-status": true,
+        "connection-type": "wireless",
+        "wifi-status": {"radio": "5G", "rssi": 62},
+        "al-mac": "aa:bb:cc:dd:ee:00",
+        "host-type": "computer",
+        "manufacturer": "Dell",
+        "os-type": "windows"
+      },
+      {
+        "id": "11:22:33:44:55:03",
+        "device-name": "living-room-tv",
+        "host-name": "living-room-tv",
+        "ipv4-address": "192.168.212.82",
+        "alive-status": true,
+        "connection-type": "ethernet",
+        "wifi-status": {},
+        "al-mac": "aa:bb:cc:dd:ee:00",
+        "host-type": "tv",
+        "manufacturer": "Samsung",
+        "os-type": "tizen"
+      },
+      {
+        "id": "11:22:33:44:55:04",
+        "device-name": "echo-dot",
+        "host-name": "echo-dot",
+        "ipv4-address": "192.168.212.83",
+        "alive-status": true,
+        "connection-type": "wireless",
+        "wifi-status": {"radio": "2.4G", "rssi": 45},
+        "al-mac": "aa:bb:cc:dd:ee:00",
+        "host-type": "speaker",
+        "manufacturer": "Amazon",
+        "os-type": "fireos"
+      },
+      {
+        "id": "11:22:33:44:55:05",
+        "device-name": "garage-sensor",
+        "host-name": "garage-sensor",
+        "ipv4-address": "192.168.212.84",
+        "alive-status": false,
+        "connection-type": "wireless",
+        "wifi-status": {"radio": "2.4G", "rssi": 22},
+        "al-mac": "aa:bb:cc:dd:ee:00",
+        "host-type": "iot-device",
+        "manufacturer": "Shelly",
+        "os-type": ""
+      }
+    ]
+  }
+}
