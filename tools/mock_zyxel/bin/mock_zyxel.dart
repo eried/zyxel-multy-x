@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:mock_zyxel/mutations.dart';
+
 /// Mock XMPP server that pretends to be xmpp.zyxel.com + a paired WSQ50
 /// for OpenMulty tests.
 ///
@@ -217,7 +219,8 @@ class _MockSession {
     // and a delete actually disappears. Keeps the mock behaving like a
     // dev-grade router, not a replay.
     if (op == 'rpc' && (root == 'add-rule' || root == 'remove-rule')) {
-      _applyNatRuleMutation(rpc, root);
+      final cached = state.get('top') ?? _loadFixture('get-config', 'top');
+      state.put('top', applyNatRuleMutation(rpc, root, cached));
       return _ok({root: {'status': 'SUCCESS'}});
     }
 
@@ -229,7 +232,10 @@ class _MockSession {
     // The real router carries an explicit group field per BSS; we lean
     // on the SSID-name convention which matches every seed fixture.
     if (op == 'rpc' && root == 'set-wifi') {
-      _applySetWifi(rpc);
+      final cached =
+          state.get('interfaces') ?? _loadFixture('get-config', 'interfaces');
+      final next = applySetWifi(rpc, cached);
+      if (next != null) state.put('interfaces', next);
       return _ok({root: {'status': 'SUCCESS'}});
     }
 
@@ -277,102 +283,6 @@ class _MockSession {
     return null;
   }
 
-  /// Translate an add-rule / remove-rule RPC into a mutation of the
-  /// cached `top` subtree so port-forward CRUD is reflected on reload.
-  /// Seeds `top` from fixture if empty so the first write has a list
-  /// to extend.
-  void _applyNatRuleMutation(Map<String, dynamic> rpc, String kind) {
-    final input = ((rpc['params'] as Map?)?[kind] as Map?)?['input'];
-    if (input is! Map) return;
-    final cached = state.get('top') ?? _loadFixture('get-config', 'top');
-    final top = Map<String, dynamic>.from(cached ?? {});
-    final rules = <Map<String, dynamic>>[
-      for (final r in (top['port-forward-rules'] as List? ?? const []))
-        if (r is Map) Map<String, dynamic>.from(r)
-    ];
-    if (kind == 'add-rule') {
-      // Take the real max so an add after a mid-list delete does not
-      // reuse an existing index. Earlier `(m, r) => r['service-index']
-      // ?? m` returned the last rule's index rather than the max.
-      final maxIdx = rules.fold<int>(0, (m, r) {
-        final idx = (r['service-index'] as num?)?.toInt() ?? 0;
-        return idx > m ? idx : m;
-      });
-      rules.add({
-        'service-index': maxIdx + 1,
-        'service': input['service'] ?? '',
-        'protocol': input['protocol'] ?? 'TCP',
-        'external-port': input['external-port'] ?? 0,
-        'internal-port': input['internal-port'] ?? 0,
-        'local-ip': input['local-ip'] ?? '',
-        'enable': input['enable'] == true,
-      });
-    } else {
-      final idx = (input['index'] as num?)?.toInt();
-      rules.removeWhere((r) => (r['service-index'] as num?)?.toInt() == idx);
-    }
-    top['port-forward-rules'] = rules;
-    top.putIfAbsent('port-forward-enable', () => true);
-    state.put('top', top);
-  }
-
-  /// Translate a set-wifi RPC into a mutation of the cached `interfaces`
-  /// subtree so a WiFi SSID / password / enabled change sticks across
-  /// reload. See `_route` for the Main vs Guest grouping heuristic.
-  void _applySetWifi(Map<String, dynamic> rpc) {
-    final input = ((rpc['params'] as Map?)?['set-wifi'] as Map?)?['input'];
-    if (input is! Map) return;
-    final network = input['network']?.toString() ?? '';
-    final newSsid = input['ssid']?.toString();
-    final newSsid5g = input['ssid-5g']?.toString();
-    final enabled = input['enabled'];
-    final newPsk = (((input['psk'] as Map?)?['case_key-passphrase'] as Map?)
-        ?['key-passphrase'])?.toString();
-
-    final cached = state.get('interfaces') ??
-        _loadFixture('get-config', 'interfaces');
-    if (cached == null) return;
-    final interfaces = Map<String, dynamic>.from(cached);
-    final list = (interfaces['interface'] as List? ?? const [])
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
-
-    bool isGuest(Map<String, dynamic> bss) =>
-        (bss['if-ssid:ssid']?.toString() ?? '')
-            .toLowerCase()
-            .contains('guest');
-    final wantGuest = network.toLowerCase() == 'guest';
-
-    for (final bss in list) {
-      if (isGuest(bss) != wantGuest) continue;
-
-      // SSID: real router's easy123 propagates `ssid` to 2.4G BSS and
-      // `ssid-5g` to 5G. Fall back to `ssid` for both when only one
-      // was sent, which is what the stock app does for a rename.
-      final isFiveGhz = (bss['if-ssid:base-interface']?.toString() ?? '')
-          .contains('1');
-      final target = isFiveGhz ? (newSsid5g ?? newSsid) : newSsid;
-      if (target != null) bss['if-ssid:ssid'] = target;
-
-      if (newPsk != null) {
-        bss['if-ssid:psk-setting'] = {
-          'if-ssid:psk': {
-            'case_if-ssid:key-passphrase': {
-              'if-ssid:key-passphrase': newPsk,
-            },
-          },
-        };
-      }
-
-      if (enabled is bool) {
-        bss['admin-status'] = enabled ? 'up' : 'down';
-      }
-    }
-
-    interfaces['interface'] = list;
-    state.put('interfaces', interfaces);
-  }
 
   Map<String, dynamic>? _loadFixture(String op, String root) {
     final f = File('$fixturesDir/$op.$root.json');
