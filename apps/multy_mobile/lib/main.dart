@@ -569,11 +569,38 @@ class _SiteScreenState extends State<SiteScreen> {
   int? _onlineDevices;
   int? _totalDevices;
   DateTime? _fetchedAt;
+  // True until the first successful live fetch after a cache hydrate.
+  bool _fromCache = false;
+  String get _cacheKey => 'site:${widget.service.routerJid}';
 
   @override
   void initState() {
     super.initState();
+    _hydrateFromCache();
     _refresh();
+  }
+
+  Future<void> _hydrateFromCache() async {
+    final entry = await LocalCache.load(_cacheKey);
+    if (!mounted || entry == null) return;
+    if (_state != null && !_fromCache) return;
+    try {
+      final d = (entry.data as Map).cast<String, dynamic>();
+      final sys = SystemState.fromJson(
+          (d['system'] as Map).cast<String, dynamic>());
+      final ext = [
+        for (final e in (d['extenders'] as List? ?? const []))
+          if (e is Map) MeshNode.fromJson(e.cast<String, dynamic>())
+      ];
+      setState(() {
+        _state = sys;
+        _extenders = ext;
+        _onlineDevices = (d['onlineDevices'] as num?)?.toInt();
+        _totalDevices = (d['totalDevices'] as num?)?.toInt();
+        _fetchedAt = entry.at;
+        _fromCache = true;
+      });
+    } catch (_) {}
   }
 
   Future<void> _refresh() async {
@@ -596,6 +623,7 @@ class _SiteScreenState extends State<SiteScreen> {
       setState(() {
         _state = sys;
         _fetchedAt = DateTime.now();
+        _fromCache = false;
       });
 
       Future<void> wifi() async {
@@ -640,6 +668,16 @@ class _SiteScreenState extends State<SiteScreen> {
       await wifi();
       await mesh();
       await devices();
+
+      // Persist whatever came back so the next cold open can paint
+      // the router card, extender list and device counts instantly.
+      // ignore: discarded_futures
+      LocalCache.save(_cacheKey, {
+        'system': sys.toJson(),
+        'extenders': [for (final e in (_extenders ?? const [])) e.toJson()],
+        if (_onlineDevices != null) 'onlineDevices': _onlineDevices,
+        if (_totalDevices != null) 'totalDevices': _totalDevices,
+      });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -659,7 +697,9 @@ class _SiteScreenState extends State<SiteScreen> {
     final model = s.model.isEmpty ? 'Zyxel router' : s.model;
     final at = _fetchedAt;
     if (at == null) return model;
-    return '$model · ${relativeAge(at)}';
+    return _fromCache
+        ? '$model · cached ${relativeAge(at)}'
+        : '$model · ${relativeAge(at)}';
   }
 
   Future<void> _confirmReboot() async {
@@ -786,9 +826,13 @@ class _SiteScreenState extends State<SiteScreen> {
             ),
             const SizedBox(height: 8),
             if (_fetchedAt != null)
-              Text('Last refreshed ${relativeAge(_fetchedAt!)}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                  textAlign: TextAlign.center),
+              Text(
+                _fromCache
+                    ? 'Cached snapshot, ${relativeAge(_fetchedAt!)}'
+                    : 'Last refreshed ${relativeAge(_fetchedAt!)}',
+                style: Theme.of(context).textTheme.bodySmall,
+                textAlign: TextAlign.center,
+              ),
           ],
         ),
       ),
