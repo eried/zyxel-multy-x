@@ -35,10 +35,15 @@ See [`apps/multy_mobile/CHANGELOG.md`](apps/multy_mobile/CHANGELOG.md).
 - Site view: devices online, mesh nodes and their uplinks.
 - WiFi SSID + passphrase edit (main and guest, both bands at once).
 - DHCP reservations CRUD, port-forward rules CRUD.
+- Parental control: block or unblock a device by MAC.
 - Firewall master toggle, reboot.
 - All-settings probe: firewall / QoS / parental / DDNS / WAN / UPnP /
   firmware, each shown with its status and raw JSON on tap.
 - Export a JSON snapshot of every probed module.
+- **Offline-friendly:** Site, Mesh, Devices and WiFi each cache their
+  last snapshot per router and paint instantly on cold open, with a
+  muted "cached · N min ago" label until the live fetch lands. Toggle
+  in All settings.
 - Material 3 with a brand seed colour, dark theme follows the OS.
 
 ## The access problem (please read before resetting anything)
