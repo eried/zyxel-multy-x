@@ -104,6 +104,12 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   the caption max-width grew from 95 px → 160 px zoom-relative so
   labels like "WSQ20 (mock extender)" and "Extender · backhaul 85%"
   no longer ellipsise mid-word.
+- **Pull-to-refresh on the WiFi tab.** Every other list screen
+  (Site, Devices, Parental, All settings) already responded to the
+  swipe-down gesture; WiFi now joins them with
+  `AlwaysScrollableScrollPhysics` so the pull works even on short
+  lists. The AppBar refresh button stays. Mesh keeps its tap-to-
+  refresh since the canvas eats vertical pan.
 
 ### Tooling
 - **Unit tests** at `apps/multy_mobile/test/`: 12 cases for the
@@ -132,9 +138,15 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   SSID-name convention. Earlier behaviour was to log SUCCESS and
   silently drop the write, so the edit flow never round-tripped
   against the mock.
-- **GitHub Actions workflow** (`.github/workflows/flutter.yml`):
-  pub get + `flutter analyze` + both unit suites + Android debug
-  build on every push/PR touching the app or the zapi package.
+- **GitHub Actions workflow** (`.github/workflows/flutter.yml`)
+  tightened: `flutter analyze` is now fatal (was `|| true`),
+  `flutter test` runs the whole directory instead of a hand-picked
+  file list (so parental / router-history / write-flow /
+  local-cache tests actually get checked), mock_zyxel joins the
+  matrix with `dart analyze` + `dart test`, and the workflow
+  triggers watch `tools/mock_zyxel/**` too. Stale comment about
+  the widget-test harness hanging is gone — dart_test.yaml fixes
+  that already.
 - `flutter_launcher_icons` wired in `pubspec.yaml` for the next
   pass that has a rasteriser available.
 
