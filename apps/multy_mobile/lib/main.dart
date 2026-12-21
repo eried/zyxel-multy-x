@@ -1693,8 +1693,11 @@ class _WifiScreenState extends State<WifiScreen> {
       ),
       body: _error != null && _networks == null
           ? RouterErrorView(error: _error!, onRetry: _refresh)
-          : ListView(
+          : RefreshIndicator(
+        onRefresh: _refresh,
+        child: ListView(
         padding: const EdgeInsets.all(16),
+        physics: const AlwaysScrollableScrollPhysics(),
         children: [
           if (_error != null)
             Card(
@@ -1724,6 +1727,7 @@ class _WifiScreenState extends State<WifiScreen> {
                 _wifiCard(context, n),
           ],
         ],
+      ),
       ),
     );
   }
