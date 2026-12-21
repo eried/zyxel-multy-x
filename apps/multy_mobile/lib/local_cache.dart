@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -23,6 +22,10 @@ class LocalCache {
 
   static const _enabledFile = 'cache_enabled.json';
   static Directory? _cached;
+  // Cache the toggle in memory so a single refresh (load + save) doesn't
+  // open the preference file twice. The file read still happens on the
+  // first call per session.
+  static bool? _enabledCached;
 
   static Future<Directory> _dir() async {
     if (_cached != null) return _cached!;
@@ -35,17 +38,19 @@ class LocalCache {
 
   /// Default ON — most people want a fast cold start.
   static Future<bool> isEnabled() async {
+    if (_enabledCached != null) return _enabledCached!;
     try {
       final f = File('${(await _dir()).path}/$_enabledFile');
-      if (!f.existsSync()) return true;
+      if (!f.existsSync()) return _enabledCached = true;
       final j = jsonDecode(await f.readAsString()) as Map;
-      return j['enabled'] == true;
+      return _enabledCached = (j['enabled'] == true);
     } catch (_) {
-      return true;
+      return _enabledCached = true;
     }
   }
 
   static Future<void> setEnabled(bool v) async {
+    _enabledCached = v;
     try {
       final f = File('${(await _dir()).path}/$_enabledFile');
       await f.writeAsString(jsonEncode({'enabled': v}));
