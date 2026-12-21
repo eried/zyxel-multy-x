@@ -417,13 +417,17 @@ class _HomeShellState extends State<HomeShell> {
             builder: (_) => RouterHistoryScreen(currentJid: jid))),
         onAddRouter: _promptRouterJid,
       ),
-      // Stack keeps the banner as an overlay so content does not shift
-      // down when connectivity drops. It floats just above the bottom
-      // NavigationBar so the inner-screen AppBar (title, refresh,
-      // logout) stays visible and tappable while offline.
+      // IndexedStack keeps all four tabs mounted so switching does not
+      // dispose their state and re-trigger fetches; the previously
+      // loaded Mesh/Devices snapshots stay instantly visible on return.
+      // The connectivity banner floats as an overlay just above the
+      // NavigationBar so the content does not shift down when it
+      // appears.
       body: Stack(
         children: [
-          Positioned.fill(child: screens[_tab]),
+          Positioned.fill(
+            child: IndexedStack(index: _tab, children: screens),
+          ),
           Positioned(
             left: 0,
             right: 0,

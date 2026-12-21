@@ -34,8 +34,9 @@ class _MeshScreenState extends State<MeshScreen> {
 
   // View filters.
   String _query = '';
-  bool _hideOffline = false;
+  bool _hideOffline = true;   // default ON - offline clients clutter the view
   bool _hideWeak = false;     // drop clients with RSSI < 30
+  bool _nearOnly = false;     // only clients with RSSI >= 50 (good/strong)
   bool _only5G = false;
   bool _only24 = false;
   bool _onlyEth = false;
@@ -74,31 +75,39 @@ class _MeshScreenState extends State<MeshScreen> {
   }
 
   Future<void> _refresh() async {
+    // Soft refresh: keep whatever is already on screen and just mark
+    // loading. Only the first-ever load shows the full-screen spinner.
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final sys = await widget.service.fetchSystemState();
-      final extModels =
-          await widget.service.fetchExtenders(mainRouterModel: sys.model);
-      final devs = await widget.service.fetchNetworkDevices();
+      // System first (fast + unblocks the UI), extenders and devices in
+      // parallel after. Each resolves into state as it arrives so the
+      // whole screen does not wait on the slowest call.
+      final sysFut = widget.service.fetchSystemState();
+      final sys = await sysFut;
+      if (!mounted) return;
+      setState(() => _system = sys);
 
-      // Topology recovery, in two parts.
+      final results = await Future.wait([
+        widget.service.fetchExtenders(mainRouterModel: sys.model),
+        widget.service.fetchNetworkDevices(),
+      ]);
+      final extModels = results[0] as List<MeshNode>;
+      final devs = results[1] as List<ConnectedDevice>;
+
+      // Topology recovery:
       //   (1) The support-extender RPC reports how many extenders
       //       exist and their model names. Show one puck per entry.
       //   (2) The YANG schema has no role field per device, so we
       //       recover WHICH clients are on each puck by bucketing on
       //       al-mac: every client's al-mac is the AL-MAC of the mesh
-      //       node it associates with. Bucket by al-mac; the bucket
-      //       with the most clients is the main router, the rest get
-      //       mapped to extenders in order. When al-mac is empty for
-      //       every client (older firmware), (2) is a no-op and all
-      //       clients orbit the router - the extenders still appear
-      //       but with no clients grouped under them.
-      final online = devs.where((d) => d.online).toList();
+      //       node it associates with. Only online clients contribute
+      //       to the bucket (offline ones have stale al-mac).
+      final onlineForBuckets = devs.where((d) => d.online);
       final byAl = <String, int>{};
-      for (final d in online) {
+      for (final d in onlineForBuckets) {
         final a = d.alMac.toLowerCase();
         if (a.isEmpty) continue;
         byAl[a] = (byAl[a] ?? 0) + 1;
@@ -110,9 +119,6 @@ class _MeshScreenState extends State<MeshScreen> {
         for (var i = 1; i < sortedBuckets.length; i++) sortedBuckets[i].key,
       ];
 
-      // Show one puck per extender reported by support-extender. Pair
-      // it with an al-mac bucket when we have one; otherwise mac stays
-      // empty and no clients cluster under it (visually still visible).
       final ext = <MeshNode>[
         for (var i = 0; i < extModels.length; i++)
           MeshNode(
@@ -124,19 +130,19 @@ class _MeshScreenState extends State<MeshScreen> {
 
       // Mesh units can also appear in network-devices (as "Repeater"
       // or a Zyxel entry). Hide those from the client list to avoid
-      // drawing them twice.
+      // drawing them twice. Keep offline clients here - the filter
+      // chip decides whether to show them.
       final meshMacs = {
         routerAlMac,
         ...extenderAlMacs,
         ...ext.map((e) => e.mac.toLowerCase()),
       };
-      final clients = online
+      final clients = devs
           .where((d) => !meshMacs.contains(d.mac.toLowerCase()))
           .toList();
 
       if (!mounted) return;
       setState(() {
-        _system = sys;
         _extenders = ext;
         _devices = clients;
         _routerAlMac = routerAlMac;
@@ -157,14 +163,20 @@ class _MeshScreenState extends State<MeshScreen> {
       // Unknown-RSSI wireless clients ALSO stay visible, because
       // "unknown" usually means the router didn't report — not that the
       // link is weak. Only hide clients that actually reported a
-      // below-weak reading. Matches the previous `(d.rssi ?? 100) < 30`
-      // behaviour; routed through signalBandFor so the threshold is
-      // the single source in signal_quality.dart.
+      // below-weak reading.
       if (_hideWeak &&
           !d.ethernet &&
           d.rssi != null &&
           signalBandFor(d.rssi) == SignalBand.offline) {
         return false;
+      }
+      // "Near only": keep only clients whose signal is good or strong,
+      // or whose link is ethernet. Wireless clients with no RSSI are
+      // treated as unknown and hidden - "near" is a strict filter.
+      if (_nearOnly && !d.ethernet) {
+        if (d.rssi == null) return false;
+        final b = signalBandFor(d.rssi);
+        if (b != SignalBand.strong && b != SignalBand.good) return false;
       }
       if (_only5G && !(d.is5G && !d.ethernet)) return false;
       if (_only24 && !(!d.is5G && !d.ethernet)) return false;
@@ -182,10 +194,13 @@ class _MeshScreenState extends State<MeshScreen> {
     }).toList();
   }
 
+  // "Active" means anything that differs from the default (which hides
+  // offline). The dot on the Filters icon tracks this.
   bool get _anyFilterActive =>
       _query.isNotEmpty ||
-      _hideOffline ||
+      !_hideOffline ||
       _hideWeak ||
+      _nearOnly ||
       _only5G ||
       _only24 ||
       _onlyEth ||
@@ -302,9 +317,13 @@ class _MeshScreenState extends State<MeshScreen> {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    _filterChip('Online', _hideOffline, (v) {
+                    _filterChip('Hide offline', _hideOffline, (v) {
                       setSheet(() => _hideOffline = v);
                       setState(() => _hideOffline = v);
+                    }),
+                    _filterChip('Near only (>=50%)', _nearOnly, (v) {
+                      setSheet(() => _nearOnly = v);
+                      setState(() => _nearOnly = v);
                     }),
                     _filterChip('Hide weak (<30%)', _hideWeak, (v) {
                       setSheet(() => _hideWeak = v);
@@ -353,8 +372,9 @@ class _MeshScreenState extends State<MeshScreen> {
                         ? () {
                             setSheet(() {
                               _query = '';
-                              _hideOffline = false;
+                              _hideOffline = true; // reset = default on
                               _hideWeak = false;
+                              _nearOnly = false;
                               _only5G = false;
                               _only24 = false;
                               _onlyEth = false;
@@ -364,7 +384,7 @@ class _MeshScreenState extends State<MeshScreen> {
                           }
                         : null,
                     icon: const Icon(Icons.restart_alt),
-                    label: const Text('Clear'),
+                    label: const Text('Reset'),
                   ),
                   const Spacer(),
                   FilledButton.tonal(
@@ -914,6 +934,9 @@ class _MeshWorldState extends State<_MeshWorld>
       // Pairwise repulsion - clients get a wide bubble that includes
       // room for the caption underneath, and an even wider one around
       // mesh units. Settles in ~1 s with 200.0 push strength.
+      // Collision radius bakes in the label footprint (~95px wide, ~30px
+      // tall) so captions have room to breathe. Without this, icons do
+      // not overlap but captions overwrite each other.
       Offset repel = Offset.zero;
       for (final o in _nodes) {
         if (identical(o, n)) continue;
@@ -921,7 +944,10 @@ class _MeshWorldState extends State<_MeshWorld>
         final d2 = dd.distanceSquared;
         final otherIsUnit =
             o.kind == _Kind.router || o.kind == _Kind.extender;
-        final minD = (n.radius + o.radius) * (otherIsUnit ? 2.3 : 2.0);
+        // 3.2 for client-client gives ~128px gap between icon centers
+        // (icon 40 + 80 caption column + 8 breathing room). 2.3 for
+        // unit neighbours keeps mesh units well clear.
+        final minD = (n.radius + o.radius) * (otherIsUnit ? 2.3 : 3.2);
         if (d2 < minD * minD && d2 > 0.01) {
           final d = math.sqrt(d2);
           repel += (dd / d) * (minD - d) * 200.0;
