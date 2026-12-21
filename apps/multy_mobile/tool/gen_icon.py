@@ -25,11 +25,11 @@ RING_END = (0x3B, 0x82, 0xF6, 255)
 FG = (0x1A, 0x1F, 0x2E, 255)
 
 U = SIZE / 68
-RING_RADIUS = int(U * 33)
+RING_RADIUS = int(U * 29)        # tighter ring so the words carry the mark
 RING_WIDTH = int(U * 3)          # thin ring to match #7
-OPEN_FONT = int(U * 9)           # regular weight
-MULTY_FONT = int(U * 15)         # bold weight
-TARGET_W = int(U * 40)
+OPEN_FONT = int(U * 10.5)        # regular weight
+MULTY_FONT = int(U * 17.5)       # bold weight
+TARGET_W = int(U * 38)
 GAP = int(U * 1.2)
 
 

@@ -1,45 +1,38 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  OpenMulty launcher mark — 1024x1024.
-  Pearl disc, thin cyan→blue gradient ring, OPEN / thin line / MULTY
-  wordmark stacked tight in the middle. Matches lib/openmulty_mark.dart
-  bit-for-bit (the Dart file is the UI source; this SVG is what we
-  hand to flutter_launcher_icons after rasterising to PNG).
+  OpenMulty launcher mark - 1024x1024.
+  Thin cyan->blue gradient ring, OPEN above MULTY wordmark stacked tight
+  in the middle. No disc behind: the adaptive icon's background (or the
+  launcher's own backdrop when adaptive is off) shows through. Matches
+  lib/openmulty_mark.dart ratios (29/68 ring, 10.5/17.5 fonts, 38 target
+  width). The Dart file and tool/gen_icon.py are the production sources;
+  this SVG is a visual reference.
 
-  Rasterise with ImageMagick / rsvg-convert / Inkscape / Chrome
-  headless, then:
+  Rasterise with ImageMagick / rsvg-convert / Inkscape / Chrome headless,
+  then:
     dart run flutter_launcher_icons
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <radialGradient id="disc" cx="0.35" cy="0.3" r="0.9">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="65%" stop-color="#eef0f6"/>
-      <stop offset="100%" stop-color="#d8dde8"/>
-    </radialGradient>
     <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#67e8f9"/>
       <stop offset="100%" stop-color="#3b82f6"/>
     </linearGradient>
   </defs>
 
-  <circle cx="512" cy="512" r="512" fill="url(#disc)"/>
-  <circle cx="512" cy="512" r="421" fill="none" stroke="url(#ring)" stroke-width="30" stroke-linecap="round"/>
+  <circle cx="512" cy="512" r="437" fill="none" stroke="url(#ring)"
+          stroke-width="45" stroke-linecap="round"/>
 
-  <!-- OPEN wordmark. Positions recomputed so the OPEN+MULTY cluster is
-       true-centered on the canvas (previously sat ~18 px low) and no
-       letter crowds the ring: textLength 540 (was 620) pulls MULTY's
-       Y clear of the ring's inner edge at its upper-right diagonal. -->
-  <text x="512" y="460" text-anchor="middle"
+  <!-- OPEN wordmark. textLength 572 (= 38/68 of canvas) keeps the glyphs
+       clear of the ring at the tightest points. -->
+  <text x="512" y="476" text-anchor="middle"
         font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
-        font-weight="300" font-size="170" fill="#1a1f2e"
-        textLength="540" lengthAdjust="spacingAndGlyphs">OPEN</text>
+        font-weight="400" font-size="158" fill="#1a1f2e"
+        textLength="572" lengthAdjust="spacingAndGlyphs">OPEN</text>
 
-  <!-- MULTY wordmark: bumped up to match the new OPEN position; slightly
-       smaller font + narrower textLength so the glyphs sit comfortably
-       inside the ring. Still medium weight to match OPEN. -->
-  <text x="512" y="660" text-anchor="middle"
+  <!-- MULTY wordmark: bold, slightly larger. -->
+  <text x="512" y="685" text-anchor="middle"
         font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
-        font-weight="500" font-size="220" fill="#1a1f2e"
-        textLength="540" lengthAdjust="spacingAndGlyphs">MULTY</text>
+        font-weight="700" font-size="264" fill="#1a1f2e"
+        textLength="572" lengthAdjust="spacingAndGlyphs">MULTY</text>
 </svg>

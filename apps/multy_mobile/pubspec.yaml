@@ -45,5 +45,8 @@ flutter_launcher_icons:
   remove_alpha_ios: true
   image_path: "tool/icon_1024.png"
   min_sdk_android: 21
-  adaptive_icon_background: "#F5F7FA"
-  adaptive_icon_foreground: "tool/icon_1024.png"
+  # No adaptive_icon_background / foreground: the user wants the ring
+  # with no cream tile behind it. Only the legacy icon is generated,
+  # whose PNG has a transparent background, so modern Android launchers
+  # composite the ring over their own backdrop and iOS keeps the ring
+  # on the opaque white tile iOS requires anyway.

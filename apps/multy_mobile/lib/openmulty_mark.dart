@@ -49,7 +49,7 @@ class _OpenMultyPainter extends CustomPainter {
     final s = size.shortestSide;
     final center = Offset(size.width / 2, size.height / 2);
 
-    final ringRadius = s * (33 / 68);
+    final ringRadius = s * (29 / 68);
     final ringWidth = ringThin ? s * (3 / 68) : s * (4 / 68);
     final ringRect = Rect.fromCircle(center: center, radius: ringRadius);
     final ringPaint = Paint()
@@ -64,10 +64,10 @@ class _OpenMultyPainter extends CustomPainter {
     canvas.drawCircle(center, ringRadius, ringPaint);
 
     // OPEN (regular) over MULTY (bold), tight gap, whole block centered.
-    const openFont = 9 / 68;
-    const multyFont = 15 / 68;
+    const openFont = 10.5 / 68;
+    const multyFont = 17.5 / 68;
     const gap = 1.2 / 68;
-    const targetW = 40 / 68;
+    const targetW = 38 / 68;
 
     final openH = s * openFont;    // approximate cap+descender span
     final multyH = s * multyFont;
