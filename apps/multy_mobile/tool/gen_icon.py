@@ -98,9 +98,10 @@ def main(out_path: str):
         "segoeuib.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf",
     ], MULTY_FONT)
 
-    h_open = text_bbox("OPEN", open_font)[3] - text_bbox("OPEN", open_font)[1]
-    h_multy = (text_bbox("MULTY", multy_font)[3]
-               - text_bbox("MULTY", multy_font)[1])
+    b_open = text_bbox("OPEN", open_font)
+    b_multy = text_bbox("MULTY", multy_font)
+    h_open = b_open[3] - b_open[1]
+    h_multy = b_multy[3] - b_multy[1]
     span = h_open + GAP + h_multy
     top = CENTER - span // 2
     open_cy = top + h_open // 2
