@@ -72,4 +72,26 @@ void main() {
       expect(withUptime(0).uptimeHuman, '0m');
     });
   });
+
+  group('SystemState.toJson', () {
+    test('round-trips through fromJson without losing a field', () {
+      final original = SystemState.fromJson({
+        'platform': {
+          'model-name': 'WSQ50',
+          'software-version': 'V2.20(ABKJ.8)C0',
+          'serial-number': 'S19Z0000001',
+        },
+        'clock': {'uptime': 93784, 'current-datetime': '2026-12-20T13:45:00Z'},
+        'usage': {'cpu': 14, 'memory': 68},
+      });
+      final round = SystemState.fromJson(original.toJson());
+      expect(round.model, original.model);
+      expect(round.firmware, original.firmware);
+      expect(round.serial, original.serial);
+      expect(round.uptimeSeconds, original.uptimeSeconds);
+      expect(round.datetime, original.datetime);
+      expect(round.cpuPercent, original.cpuPercent);
+      expect(round.memPercent, original.memPercent);
+    });
+  });
 }

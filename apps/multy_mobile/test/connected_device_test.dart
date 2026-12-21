@@ -94,4 +94,56 @@ void main() {
       expect(d.rssi, isNull);
     });
   });
+
+  group('ConnectedDevice.toJson', () {
+    test('mesh unit round-trips including nested device subtree', () {
+      final original = _parse({
+        'id': 'AA:BB:CC:DD:EE:01',
+        'ipv4-address': '192.168.212.1',
+        'alive-status': true,
+        'device-name': 'Multy',
+        'host-name': 'multy',
+        'device-type': 'router',
+        'connection-type': 'ethernet',
+        'host-type': 'router',
+        'manufacturer': 'Zyxel',
+        'os-type': 'linux',
+        'al-mac': 'AA:BB:CC:DD:EE:FE',
+        'device': {
+          'role': 'ROUTER',
+          'model-name': 'WSQ50',
+          'represent-mac': 'AA:BB:CC:DD:EE:FE',
+        },
+      });
+      final round = _parse(original.toJson());
+      expect(round.mac, original.mac);
+      expect(round.online, original.online);
+      expect(round.name, original.name);
+      expect(round.hostName, original.hostName);
+      expect(round.ipv4, original.ipv4);
+      expect(round.connectionType, original.connectionType);
+      expect(round.alMac, original.alMac);
+      expect(round.meshRole, original.meshRole);
+      expect(round.meshModel, original.meshModel);
+      expect(round.representMac, original.representMac);
+    });
+
+    test('wifi client with band + rssi round-trips', () {
+      final original = _parse({
+        'id': '11:22:33:44:55:66',
+        'alive-status': true,
+        'device-name': 'Phone',
+        'connection-type': 'wifi',
+        'host-type': 'phone',
+        'manufacturer': 'Apple',
+        'wifi-status': {'radio': '5g', 'rssi': 72},
+      });
+      final round = _parse(original.toJson());
+      expect(round.radioBand, '5g');
+      expect(round.rssi, 72);
+      expect(round.hostType, 'phone');
+      expect(round.manufacturer, 'Apple');
+      expect(round.meshRole, isEmpty);
+    });
+  });
 }

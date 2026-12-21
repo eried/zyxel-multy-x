@@ -116,4 +116,26 @@ void main() {
       expect(out.map((n) => n.model), ['WSQ50']);
     });
   });
+
+  group('MeshNode.toJson', () {
+    test('round-trips model, mac and backhaul rssi', () {
+      final original = MeshNode(
+        model: 'WSQ20',
+        mac: 'aa:bb:cc:dd:ee:10',
+        backhaulRssi: 85,
+      );
+      final round = MeshNode.fromJson(original.toJson());
+      expect(round.model, original.model);
+      expect(round.mac, original.mac);
+      expect(round.backhaulRssi, original.backhaulRssi);
+    });
+
+    test('omits rssi when backhaulRssi is null, still round-trips', () {
+      final original = MeshNode(model: 'WSQ20', mac: 'aa:bb:cc:dd:ee:10');
+      final round = MeshNode.fromJson(original.toJson());
+      expect(round.model, original.model);
+      expect(round.mac, original.mac);
+      expect(round.backhaulRssi, isNull);
+    });
+  });
 }

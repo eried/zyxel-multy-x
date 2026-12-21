@@ -115,4 +115,29 @@ void main() {
       expect(WifiBss.fromJson(base()).enabled, isFalse);
     });
   });
+
+  group('WifiBss.toJson', () {
+    test('round-trips SSID, passphrase, security, radio, mode, enabled', () {
+      final original = _bss(
+        ssid: 'Home',
+        baseRadio: 'wifi1',
+        mode: 'ap',
+        enabled: true,
+        passphrase: 'correct-horse-battery-staple',
+      );
+      final round = WifiBss.fromJson(original.toJson());
+      expect(round.ssid, original.ssid);
+      expect(round.baseRadio, original.baseRadio);
+      expect(round.ssidMode, original.ssidMode);
+      expect(round.enabled, original.enabled);
+      expect(round.passphrase, original.passphrase);
+      expect(round.security, original.security);
+    });
+
+    test('disabled BSS round-trips as admin-status down', () {
+      final original = _bss(ssid: 'Guest', baseRadio: 'wifi1', enabled: false);
+      final round = WifiBss.fromJson(original.toJson());
+      expect(round.enabled, isFalse);
+    });
+  });
 }
