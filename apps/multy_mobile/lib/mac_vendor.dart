@@ -87,34 +87,19 @@ DeviceInfo classifyDevice({
   final ht = hostType.toLowerCase();
   final os = osType.toLowerCase();
 
-  DeviceKind? kind;
   String vendor = '';
 
-  // 1. Router-reported host-type is the most reliable.
-  if (ht.contains('phone')) kind = DeviceKind.phone;
-  else if (ht.contains('tablet') || ht.contains('ipad')) kind = DeviceKind.tablet;
-  else if (ht.contains('computer') || ht.contains('laptop')) kind = DeviceKind.laptop;
-  else if (ht.contains('tv') || ht.contains('stb')) kind = DeviceKind.tv;
-  else if (ht.contains('printer')) kind = DeviceKind.printer;
-  else if (ht.contains('camera')) kind = DeviceKind.camera;
-  else if (ht.contains('speaker') || ht.contains('audio')) kind = DeviceKind.speaker;
-  else if (ht.contains('console') || ht.contains('game')) kind = DeviceKind.console;
-  else if (ht.contains('nas') || ht.contains('storage')) kind = DeviceKind.nas;
-  else if (ht.contains('iot') || ht.contains('sensor')) kind = DeviceKind.iot;
-  else if (ht.contains('watch') || ht.contains('wearable')) kind = DeviceKind.watch;
-  else if (ht.contains('router') || ht.contains('ap')) kind = DeviceKind.router;
+  // 1. Router-reported host-type is the most reliable; first match wins.
+  DeviceKind? kind = _firstMatch(ht, _hostTypeRules);
 
-  // 2. OS cross-checks (fixes iPad vs iPhone)
-  if (os.contains('ipad')) kind = DeviceKind.tablet;
-  else if (os.contains('ios') && kind == null) kind = DeviceKind.phone;
-  else if (os.contains('android') && kind == null) kind = DeviceKind.phone;
-  else if (os.contains('mac') && kind == null) kind = DeviceKind.laptop;
-  else if ((os.contains('windows') || os.contains('win')) && kind == null) {
-    kind = DeviceKind.laptop;
-  }
-  else if (os.contains('tvos') || os.contains('androidtv')) kind = DeviceKind.tv;
-  else if (os.contains('xbox') || os.contains('playstation')) {
-    kind = DeviceKind.console;
+  // 2. OS cross-checks. `_osOverrides` always override (iPad beats iPhone,
+  // tvOS beats generic, consoles are their own thing); `_osFallbacks` only
+  // apply when host-type gave us nothing.
+  final osForced = _firstMatch(os, _osOverrides);
+  if (osForced != null) {
+    kind = osForced;
+  } else {
+    kind ??= _firstMatch(os, _osFallbacks);
   }
 
   // 3. Router-reported manufacturer wins over OUI
@@ -146,35 +131,79 @@ _Oui _ouiLookup(String mac) {
 }
 
 DeviceKind? _kindFromName(String s) {
-  if (RegExp(r'\biphone|\bpixel\b|\bgalaxy\b|\boneplus\b|\bxperia\b|\bphone\b')
-      .hasMatch(s)) return DeviceKind.phone;
-  if (RegExp(r'\bipad\b|\btablet\b').hasMatch(s)) return DeviceKind.tablet;
-  if (RegExp(r'\bmacbook|\bimac\b|\bmac-mini|\bsurface|\blaptop\b|\bpi\b|\brpi')
-      .hasMatch(s)) return DeviceKind.laptop;
-  if (RegExp(r'\bdesktop\b|\bpc\b|\bworkstation|\bwinpc\b').hasMatch(s)) {
-    return DeviceKind.desktop;
-  }
-  if (RegExp(r'\btv\b|\broku\b|\bchromecast|\bappletv|\bfirestick|\bshield|bravia')
-      .hasMatch(s)) return DeviceKind.tv;
-  if (RegExp(r'\becho\b|\bhomepod|\bsonos|\bnest\b|\bspeaker\b|wled')
-      .hasMatch(s)) return DeviceKind.speaker;
-  if (RegExp(r'\bxbox\b|\bplaystation|\bps[345]\b|\bswitch\b|\bnintendo')
-      .hasMatch(s)) return DeviceKind.console;
-  if (RegExp(r'\bprinter\b|\bhp[-_]|\bcanon\b|\bbrother\b|\bepson\b')
-      .hasMatch(s)) return DeviceKind.printer;
-  if (RegExp(r'\bcamera\b|\bcam[-_]\b|hikvision|reolink|wyze|\bdoorbell\b')
-      .hasMatch(s)) return DeviceKind.camera;
-  if (RegExp(r'\bstorage\b|\bnas\b|\bsynology|\bqnap|\btruenas|\bunraid')
-      .hasMatch(s)) return DeviceKind.nas;
-  if (RegExp(r'esp|tasmota|shelly|sonoff|tuya|smart.?plug|bulb|light|switch|'
-             r'sensor|zigbee|hub|homeassistant|home.?assistant|homekit|bot|'
-             r'thermo|valve|lock')
-      .hasMatch(s)) return DeviceKind.iot;
-  if (RegExp(r'\bwatch\b|\bgarmin\b|\bfitbit\b').hasMatch(s)) {
-    return DeviceKind.watch;
+  for (final rule in _nameRules) {
+    if (rule.$1.hasMatch(s)) return rule.$2;
   }
   return null;
 }
+
+/// First `kind` whose keyword appears in `haystack` — mirrors a long
+/// `else if` chain, but data-driven and lint-clean. Keyword list order
+/// is significant: earlier entries win over later ones.
+DeviceKind? _firstMatch(String haystack, List<(List<String>, DeviceKind)> rules) {
+  for (final rule in rules) {
+    for (final kw in rule.$1) {
+      if (haystack.contains(kw)) return rule.$2;
+    }
+  }
+  return null;
+}
+
+const _hostTypeRules = <(List<String>, DeviceKind)>[
+  (['phone'], DeviceKind.phone),
+  (['tablet', 'ipad'], DeviceKind.tablet),
+  (['computer', 'laptop'], DeviceKind.laptop),
+  (['tv', 'stb'], DeviceKind.tv),
+  (['printer'], DeviceKind.printer),
+  (['camera'], DeviceKind.camera),
+  (['speaker', 'audio'], DeviceKind.speaker),
+  (['console', 'game'], DeviceKind.console),
+  (['nas', 'storage'], DeviceKind.nas),
+  (['iot', 'sensor'], DeviceKind.iot),
+  (['watch', 'wearable'], DeviceKind.watch),
+  (['router', 'ap'], DeviceKind.router),
+];
+
+// OS tells us for sure (iPad over iPhone, tvOS over generic, consoles).
+const _osOverrides = <(List<String>, DeviceKind)>[
+  (['ipad'], DeviceKind.tablet),
+  (['tvos', 'androidtv'], DeviceKind.tv),
+  (['xbox', 'playstation'], DeviceKind.console),
+];
+
+// OS as fallback only when host-type gave us nothing.
+const _osFallbacks = <(List<String>, DeviceKind)>[
+  (['ios'], DeviceKind.phone),
+  (['android'], DeviceKind.phone),
+  (['mac'], DeviceKind.laptop),
+  (['windows', 'win'], DeviceKind.laptop),
+];
+
+final _nameRules = <(RegExp, DeviceKind)>[
+  (RegExp(r'\biphone|\bpixel\b|\bgalaxy\b|\boneplus\b|\bxperia\b|\bphone\b'),
+      DeviceKind.phone),
+  (RegExp(r'\bipad\b|\btablet\b'), DeviceKind.tablet),
+  (RegExp(r'\bmacbook|\bimac\b|\bmac-mini|\bsurface|\blaptop\b|\bpi\b|\brpi'),
+      DeviceKind.laptop),
+  (RegExp(r'\bdesktop\b|\bpc\b|\bworkstation|\bwinpc\b'), DeviceKind.desktop),
+  (RegExp(r'\btv\b|\broku\b|\bchromecast|\bappletv|\bfirestick|\bshield|bravia'),
+      DeviceKind.tv),
+  (RegExp(r'\becho\b|\bhomepod|\bsonos|\bnest\b|\bspeaker\b|wled'),
+      DeviceKind.speaker),
+  (RegExp(r'\bxbox\b|\bplaystation|\bps[345]\b|\bswitch\b|\bnintendo'),
+      DeviceKind.console),
+  (RegExp(r'\bprinter\b|\bhp[-_]|\bcanon\b|\bbrother\b|\bepson\b'),
+      DeviceKind.printer),
+  (RegExp(r'\bcamera\b|\bcam[-_]\b|hikvision|reolink|wyze|\bdoorbell\b'),
+      DeviceKind.camera),
+  (RegExp(r'\bstorage\b|\bnas\b|\bsynology|\bqnap|\btruenas|\bunraid'),
+      DeviceKind.nas),
+  (RegExp(r'esp|tasmota|shelly|sonoff|tuya|smart.?plug|bulb|light|switch|'
+          r'sensor|zigbee|hub|homeassistant|home.?assistant|homekit|bot|'
+          r'thermo|valve|lock'),
+      DeviceKind.iot),
+  (RegExp(r'\bwatch\b|\bgarmin\b|\bfitbit\b'), DeviceKind.watch),
+];
 
 const Map<String, _Oui> _ouiTable = {
   // Apple
