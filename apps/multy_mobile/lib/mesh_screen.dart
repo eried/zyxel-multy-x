@@ -325,7 +325,7 @@ class _MeshScreenState extends State<MeshScreen> {
                       setSheet(() => _nearOnly = v);
                       setState(() => _nearOnly = v);
                     }),
-                    _filterChip('Hide weak (<30%)', _hideWeak, (v) {
+                    _filterChip('Hide very weak (<30%)', _hideWeak, (v) {
                       setSheet(() => _hideWeak = v);
                       setState(() => _hideWeak = v);
                     }),

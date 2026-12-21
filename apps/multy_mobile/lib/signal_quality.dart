@@ -5,7 +5,11 @@
 // the graph.
 //
 // Thresholds come from the Multy stock app's own bars-to-RSSI mapping:
-// 70+ = full, 50+ = good, 30+ = weak, otherwise "unknown/offline".
+// 70+ = full, 50+ = good, 30+ = weak, otherwise "very weak". The <30%
+// band used to be called "Offline" here, but that clashed with the
+// operational "device is offline" concept used elsewhere in the app;
+// kept the enum tag `offline` to avoid churn, surface label is
+// "Very weak".
 
 import 'package:flutter/material.dart';
 
@@ -37,7 +41,7 @@ const signalBands = <SignalBandSpec>[
       color: Color(0xFFE11D48)),
   SignalBandSpec(
       band: SignalBand.offline,
-      label: 'Offline',
+      label: 'Very weak',
       color: Color(0xFF9CA3AF)),
 ];
 
