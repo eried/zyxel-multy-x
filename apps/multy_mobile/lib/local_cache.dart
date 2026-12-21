@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 // Disk cache for things that are expensive to fetch over XMPP: the mesh
@@ -104,6 +105,15 @@ class LocalCache {
         }
       }
     } catch (_) {}
+  }
+
+  /// Clear the in-memory handles so the next call re-resolves the
+  /// cache dir and the enabled flag from disk. Used by unit tests
+  /// that swap the path_provider platform instance between runs.
+  @visibleForTesting
+  static void resetForTest() {
+    _cached = null;
+    _enabledCached = null;
   }
 }
 

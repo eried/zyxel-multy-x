@@ -22,6 +22,9 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
+  # Needed by test/local_cache_test.dart to point LocalCache at a tmp dir
+  # without hitting the device's real support directory.
+  path_provider_platform_interface: ^2.1.0
 
 flutter:
   uses-material-design: true
