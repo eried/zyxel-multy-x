@@ -82,20 +82,23 @@ class _MeshScreenState extends State<MeshScreen> {
       _error = null;
     });
     try {
-      // System first (fast + unblocks the UI), extenders and devices in
-      // parallel after. Each resolves into state as it arrives so the
-      // whole screen does not wait on the slowest call.
-      final sysFut = widget.service.fetchSystemState();
-      final sys = await sysFut;
+      // System first (fast + unblocks the UI), then extenders and devices
+      // SERIALLY. Future.wait on the latter two triggers a SASL
+      // <not-authorized/> from the Zyxel XMPP broker because the same user
+      // auths twice in parallel and the second auth kills the first - the
+      // Site screen has the same note at its own refresh. The topology
+      // join (al-mac bucketing, mesh-unit dedupe from the client list)
+      // needs both lists together so they are only flushed into state
+      // once both calls have returned.
+      final sys = await widget.service.fetchSystemState();
       if (!mounted) return;
       setState(() => _system = sys);
 
-      final results = await Future.wait([
-        widget.service.fetchExtenders(mainRouterModel: sys.model),
-        widget.service.fetchNetworkDevices(),
-      ]);
-      final extModels = results[0] as List<MeshNode>;
-      final devs = results[1] as List<ConnectedDevice>;
+      final extModels =
+          await widget.service.fetchExtenders(mainRouterModel: sys.model);
+      if (!mounted) return;
+      final devs = await widget.service.fetchNetworkDevices();
+      if (!mounted) return;
 
       // Topology recovery:
       //   (1) The support-extender RPC reports how many extenders
