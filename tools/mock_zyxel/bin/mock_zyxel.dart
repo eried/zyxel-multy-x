@@ -221,6 +221,18 @@ class _MockSession {
       return _ok({root: {'status': 'SUCCESS'}});
     }
 
+    // rpc set-wifi on easy123: propagate SSID / passphrase / enabled to
+    // the matching BSS entries in the cached `interfaces` subtree so a
+    // WiFi edit sticks across reload. Network groups:
+    //   Main  → every BSS whose current SSID does NOT contain "guest"
+    //   Guest → every BSS whose current SSID DOES contain "guest"
+    // The real router carries an explicit group field per BSS; we lean
+    // on the SSID-name convention which matches every seed fixture.
+    if (op == 'rpc' && root == 'set-wifi') {
+      _applySetWifi(rpc);
+      return _ok({root: {'status': 'SUCCESS'}});
+    }
+
     // get-config: prefer mutated state, fall back to the fixture file.
     final cached = state.get(root);
     if (cached != null) {
@@ -302,6 +314,64 @@ class _MockSession {
     top['port-forward-rules'] = rules;
     top.putIfAbsent('port-forward-enable', () => true);
     state.put('top', top);
+  }
+
+  /// Translate a set-wifi RPC into a mutation of the cached `interfaces`
+  /// subtree so a WiFi SSID / password / enabled change sticks across
+  /// reload. See `_route` for the Main vs Guest grouping heuristic.
+  void _applySetWifi(Map<String, dynamic> rpc) {
+    final input = ((rpc['params'] as Map?)?['set-wifi'] as Map?)?['input'];
+    if (input is! Map) return;
+    final network = input['network']?.toString() ?? '';
+    final newSsid = input['ssid']?.toString();
+    final newSsid5g = input['ssid-5g']?.toString();
+    final enabled = input['enabled'];
+    final newPsk = (((input['psk'] as Map?)?['case_key-passphrase'] as Map?)
+        ?['key-passphrase'])?.toString();
+
+    final cached = state.get('interfaces') ??
+        _loadFixture('get-config', 'interfaces');
+    if (cached == null) return;
+    final interfaces = Map<String, dynamic>.from(cached);
+    final list = (interfaces['interface'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+
+    bool isGuest(Map<String, dynamic> bss) =>
+        (bss['if-ssid:ssid']?.toString() ?? '')
+            .toLowerCase()
+            .contains('guest');
+    final wantGuest = network.toLowerCase() == 'guest';
+
+    for (final bss in list) {
+      if (isGuest(bss) != wantGuest) continue;
+
+      // SSID: real router's easy123 propagates `ssid` to 2.4G BSS and
+      // `ssid-5g` to 5G. Fall back to `ssid` for both when only one
+      // was sent, which is what the stock app does for a rename.
+      final isFiveGhz = (bss['if-ssid:base-interface']?.toString() ?? '')
+          .contains('1');
+      final target = isFiveGhz ? (newSsid5g ?? newSsid) : newSsid;
+      if (target != null) bss['if-ssid:ssid'] = target;
+
+      if (newPsk != null) {
+        bss['if-ssid:psk-setting'] = {
+          'if-ssid:psk': {
+            'case_if-ssid:key-passphrase': {
+              'if-ssid:key-passphrase': newPsk,
+            },
+          },
+        };
+      }
+
+      if (enabled is bool) {
+        bss['admin-status'] = enabled ? 'up' : 'down';
+      }
+    }
+
+    interfaces['interface'] = list;
+    state.put('interfaces', interfaces);
   }
 
   Map<String, dynamic>? _loadFixture(String op, String root) {
