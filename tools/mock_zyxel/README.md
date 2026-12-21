@@ -33,6 +33,30 @@ Zapi payloads are routed by (operation, root) to a fixture under
 with no code change. Writes with no fixture reply `{"status":"SUCCESS"}`
 so screens treat them as successful.
 
+## Mutable state
+
+The mock keeps the "current config" per root in memory so writes
+actually affect later reads — delete-flow verification, re-reads after
+add, cache round-trips all depend on this:
+
+- **edit-config** stores the new subtree in the state map keyed by
+  root. The next get-config returns the stored subtree instead of the
+  fixture (so a DHCP delete really shrinks the list, a port-forward
+  add shows up on reload, and so on).
+- **rpc add-rule / remove-rule on NAT general** mutate the cached
+  `top` subtree's `port-forward-rules` list. The max `service-index`
+  is computed for new rules, not the last one, so an add after a
+  mid-list delete doesn't reuse an index.
+- **rpc set-wifi on easy123** finds the BSS entries in the cached
+  `interfaces` subtree whose SSID matches the requested Main or
+  Guest network group (by "guest" substring) and rewrites
+  `if-ssid:ssid`, `if-ssid:psk-setting` and `admin-status`. This
+  mirrors how the real router propagates the easy123 shortcut to
+  the per-interface config.
+
+State resets on process restart — stop and start the mock to reset
+to the on-disk fixtures.
+
 What's NOT covered (deliberate, for a later pass):
 - TLS (needs a dev CA and the Kotlin cipher list)
 - Multi-device roster (mock pretends one router per session)
