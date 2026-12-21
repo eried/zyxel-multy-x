@@ -27,8 +27,17 @@ void main() {
     expect(signalColorFor(10), const Color(0xFF9CA3AF));
   });
 
-  test('legend list order is strong → offline (left-to-right)', () {
+  test('legend list order is strong → very weak (left-to-right)', () {
     expect(signalBands.map((s) => s.band).toList(),
         [SignalBand.strong, SignalBand.good, SignalBand.weak, SignalBand.offline]);
+  });
+
+  test('legend labels avoid the "Offline" collision with operational state', () {
+    // The <30% band used to be labeled "Offline", which collided with
+    // the operational "device is offline" concept the Mesh filter chip
+    // uses. If anyone retitles it back to "Offline" this test fails so
+    // the terminology stays consistent across the app.
+    expect(signalBands.map((s) => s.label).toList(),
+        ['Strong', 'Good', 'Weak', 'Very weak']);
   });
 }
