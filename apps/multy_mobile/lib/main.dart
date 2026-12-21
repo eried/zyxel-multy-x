@@ -678,15 +678,36 @@ class _SiteScreenState extends State<SiteScreen> {
 
       // Persist whatever came back so the next cold open can paint
       // the router card, extender list, wifi card and device counts
-      // instantly.
+      // instantly. If any follow-up card's fetch failed (wifi, mesh or
+      // devices), keep its previous cached value instead of overwriting
+      // it with nothing: a single flaky call shouldn't erase a card
+      // the user had a moment ago.
+      final prev = await LocalCache.load(_cacheKey);
+      final prevMap = (prev?.data is Map)
+          ? (prev!.data as Map).cast<String, dynamic>()
+          : <String, dynamic>{};
+      // Fall back on `null` only (fetch never landed), not on empty
+      // (fetch legitimately returned zero): the user might have just
+      // removed every extender and we shouldn't keep painting ghosts.
       // ignore: discarded_futures
       LocalCache.save(_cacheKey, {
         'system': sys.toJson(),
-        'extenders': [for (final e in (_extenders ?? const [])) e.toJson()],
+        if (_extenders != null)
+          'extenders': [for (final e in _extenders!) e.toJson()]
+        else if (prevMap['extenders'] != null)
+          'extenders': prevMap['extenders'],
         if (wifiBss.isNotEmpty)
-          'wifi': [for (final b in wifiBss) b.toJson()],
-        if (_onlineDevices != null) 'onlineDevices': _onlineDevices,
-        if (_totalDevices != null) 'totalDevices': _totalDevices,
+          'wifi': [for (final b in wifiBss) b.toJson()]
+        else if (prevMap['wifi'] != null)
+          'wifi': prevMap['wifi'],
+        if (_onlineDevices != null)
+          'onlineDevices': _onlineDevices
+        else if (prevMap['onlineDevices'] != null)
+          'onlineDevices': prevMap['onlineDevices'],
+        if (_totalDevices != null)
+          'totalDevices': _totalDevices
+        else if (prevMap['totalDevices'] != null)
+          'totalDevices': prevMap['totalDevices'],
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
