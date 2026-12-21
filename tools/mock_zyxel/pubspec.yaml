@@ -8,8 +8,5 @@ description: >
 environment:
   sdk: ^3.0.0
 
-dependencies:
-  xml: ^6.5.0
-
 dev_dependencies:
   test: ^1.24.0
