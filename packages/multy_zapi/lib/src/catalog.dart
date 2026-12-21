@@ -242,14 +242,6 @@ extension ZapiModuleLookup on String {
   }
 }
 
-class _ZapiModuleRef {
-  const _ZapiModuleRef(this.id);
-  final String id;
-  ZapiModule get module => id.asZapiModule;
-  String get namespace => module.namespace;
-  String get root => module.root;
-}
-
 /// Shortcuts: `ZapiModules.basicSystemInfo` etc.
 abstract final class ZapiModules {
   static ZapiModule get accessEasy123 => ZapiModule.all['accessEasy123']!;
