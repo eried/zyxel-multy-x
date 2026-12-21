@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'local_cache.dart';
 import 'ui_tokens.dart';
 import 'zapi_service.dart';
 
@@ -29,11 +30,15 @@ class ManageScreen extends StatefulWidget {
 class _ManageScreenState extends State<ManageScreen> {
   final Map<String, _ProbeResult> _results = {};
   bool _loading = false;
+  bool? _cacheEnabled; // null until we've read the preference once
 
   @override
   void initState() {
     super.initState();
     _refresh();
+    LocalCache.isEnabled().then((v) {
+      if (mounted) setState(() => _cacheEnabled = v);
+    });
   }
 
   Future<void> _refresh() async {
@@ -139,6 +144,39 @@ class _ManageScreenState extends State<ManageScreen> {
               ),
             ),
             const SizedBox(height: 16),
+            Card(
+              child: SwitchListTile(
+                secondary: const Icon(Icons.save_outlined),
+                title: const Text('Cache Mesh and Devices on disk'),
+                subtitle: Text(
+                  _cacheEnabled == false
+                      ? 'Off - every open refetches from the router.'
+                      : 'On - last snapshot shows instantly on open. '
+                          'Turn off if you want the view to always reflect '
+                          'the router live.',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+                value: _cacheEnabled ?? true,
+                onChanged: _cacheEnabled == null
+                    ? null
+                    : (v) async {
+                        setState(() => _cacheEnabled = v);
+                        final messenger = ScaffoldMessenger.of(context);
+                        await LocalCache.setEnabled(v);
+                        if (!mounted) return;
+                        messenger.showSnackBar(SnackBar(
+                          content: Text(v
+                              ? 'Cache on. Mesh and Devices will remember '
+                                  'their last snapshot.'
+                              : 'Cache off. Snapshots cleared.'),
+                        ));
+                      },
+              ),
+            ),
+            const SizedBox(height: 8),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.info_outline),

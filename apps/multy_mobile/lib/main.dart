@@ -20,6 +20,7 @@ import 'parental_screen.dart';
 import 'router_history.dart';
 import 'signal_quality.dart';
 import 'site_switcher.dart';
+import 'local_cache.dart';
 import 'ui_tokens.dart';
 import 'zapi_service.dart';
 
@@ -955,6 +956,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
   String? _error;
   List<ConnectedDevice>? _devices;
   DateTime? _fetchedAt;
+  // True when the list is showing the disk-cached snapshot and no fresh
+  // fetch has landed yet.
+  bool _fromCache = false;
+  String get _cacheKey => 'devices:${widget.service.routerJid}';
 
   // Filters.
   String _query = '';
@@ -973,7 +978,26 @@ class _DevicesScreenState extends State<DevicesScreen> {
   @override
   void initState() {
     super.initState();
+    _hydrateFromCache();
     _refresh();
+  }
+
+  Future<void> _hydrateFromCache() async {
+    final entry = await LocalCache.load(_cacheKey);
+    if (!mounted || entry == null) return;
+    // A fresh fetch may have beaten us here.
+    if (_devices != null && !_fromCache) return;
+    try {
+      final devs = [
+        for (final e in (entry.data as List? ?? const []))
+          if (e is Map) ConnectedDevice.fromJson(e.cast<String, dynamic>())
+      ];
+      setState(() {
+        _devices = devs;
+        _fetchedAt = entry.at;
+        _fromCache = true;
+      });
+    } catch (_) {}
   }
 
   Future<void> _refresh() async {
@@ -991,7 +1015,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
       setState(() {
         _devices = devs;
         _fetchedAt = DateTime.now();
+        _fromCache = false;
       });
+      // ignore: discarded_futures
+      LocalCache.save(_cacheKey, [for (final d in devs) d.toJson()]);
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -1074,8 +1101,16 @@ class _DevicesScreenState extends State<DevicesScreen> {
             ),
             const Spacer(),
             if (_fetchedAt != null)
-              Text(relativeAge(_fetchedAt!),
-                  style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                _fromCache
+                    ? 'cached · ${relativeAge(_fetchedAt!)}'
+                    : relativeAge(_fetchedAt!),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: _fromCache
+                          ? Theme.of(context).colorScheme.onSurfaceVariant
+                          : null,
+                    ),
+              ),
           ]),
         ),
         Expanded(

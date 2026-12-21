@@ -7,8 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'error_view.dart';
+import 'local_cache.dart';
 import 'mac_vendor.dart';
 import 'signal_quality.dart';
+import 'ui_tokens.dart';
 import 'zapi_service.dart';
 
 // Mesh topology view - v3. Each client orbits the mesh node it is
@@ -32,6 +34,11 @@ class _MeshScreenState extends State<MeshScreen> {
   List<MeshNode>? _extenders;
   List<ConnectedDevice>? _devices;
   String _routerAlMac = '';
+
+  // Set when the screen is hydrated from the disk cache and no fresh
+  // fetch has landed yet. Drives the "cached · N min ago" badge.
+  DateTime? _cachedAt;
+  String get _cacheKey => 'mesh:${widget.service.routerJid}';
 
   // View filters.
   String _query = '';
@@ -63,9 +70,39 @@ class _MeshScreenState extends State<MeshScreen> {
   @override
   void initState() {
     super.initState();
+    _hydrateFromCache();
     _refresh();
     // Show on first paint, then let the idle timer fade it out.
     WidgetsBinding.instance.addPostFrameCallback((_) => _pokeLegend());
+  }
+
+  Future<void> _hydrateFromCache() async {
+    final entry = await LocalCache.load(_cacheKey);
+    if (!mounted || entry == null) return;
+    // Don't overwrite a fresh fetch that landed first.
+    if (_devices != null && _cachedAt == null) return;
+    try {
+      final d = (entry.data as Map).cast<String, dynamic>();
+      final sys = SystemState.fromJson(
+          (d['system'] as Map).cast<String, dynamic>());
+      final ext = [
+        for (final e in (d['extenders'] as List? ?? const []))
+          if (e is Map) MeshNode.fromJson(e.cast<String, dynamic>())
+      ];
+      final devs = [
+        for (final e in (d['devices'] as List? ?? const []))
+          if (e is Map) ConnectedDevice.fromJson(e.cast<String, dynamic>())
+      ];
+      setState(() {
+        _system = sys;
+        _extenders = ext;
+        _devices = devs;
+        _routerAlMac = d['routerAlMac']?.toString() ?? '';
+        _cachedAt = entry.at;
+      });
+    } catch (_) {
+      // Shape drift between versions — ignore, fresh fetch will replace.
+    }
   }
 
   @override
@@ -150,6 +187,16 @@ class _MeshScreenState extends State<MeshScreen> {
         _extenders = ext;
         _devices = clients;
         _routerAlMac = routerAlMac;
+        _cachedAt = null;
+      });
+      // Persist the just-landed snapshot so the next cold open paints
+      // instantly. Any failure is swallowed by LocalCache.save itself.
+      // ignore: discarded_futures
+      LocalCache.save(_cacheKey, {
+        'system': sys.toJson(),
+        'extenders': [for (final e in ext) e.toJson()],
+        'devices': [for (final d in clients) d.toJson()],
+        'routerAlMac': routerAlMac,
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -219,7 +266,18 @@ class _MeshScreenState extends State<MeshScreen> {
       appBar: AppBar(
         backgroundColor: palette.canvas,
         surfaceTintColor: Colors.transparent,
-        title: const Text('Mesh'),
+        title: Row(children: [
+          const Text('Mesh'),
+          if (_cachedAt != null) ...[
+            const SizedBox(width: 10),
+            Text(
+              'cached · ${relativeAge(_cachedAt!)}',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: palette.label,
+                  ),
+            ),
+          ],
+        ]),
         actions: [
           IconButton(
             tooltip: 'Fit to view',
@@ -251,7 +309,7 @@ class _MeshScreenState extends State<MeshScreen> {
           ),
         ],
       ),
-      body: _error != null
+      body: (_error != null && _devices == null)
           ? RouterErrorView(error: _error!, onRetry: _refresh)
           : _system == null
               ? const Center(child: CircularProgressIndicator())

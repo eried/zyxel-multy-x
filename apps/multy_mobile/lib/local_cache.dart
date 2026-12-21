@@ -1,0 +1,109 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+
+// Disk cache for things that are expensive to fetch over XMPP: the mesh
+// topology and the device list each take 2-10 s on a cold open because
+// their RPCs are chatty and the broker is slow. Caching the last-known
+// snapshot per router lets those screens paint instantly on relaunch;
+// the real fetch still runs in the background and replaces the view
+// once it lands.
+//
+// The user can turn this off — some setups want the view to always
+// reflect the router's live state and not a snapshot from an hour ago.
+// Toggle lives on the "All settings" screen; the preference persists
+// in the same cache dir as a tiny JSON file.
+//
+// Cache keys look like `mesh:<routerJid>` and `devices:<routerJid>`.
+// Keys are slugified to a safe filename before hitting disk.
+class LocalCache {
+  LocalCache._();
+
+  static const _enabledFile = 'cache_enabled.json';
+  static Directory? _cached;
+
+  static Future<Directory> _dir() async {
+    if (_cached != null) return _cached!;
+    final base = await getApplicationSupportDirectory();
+    final d = Directory('${base.path}/cache');
+    if (!d.existsSync()) d.createSync(recursive: true);
+    _cached = d;
+    return d;
+  }
+
+  /// Default ON — most people want a fast cold start.
+  static Future<bool> isEnabled() async {
+    try {
+      final f = File('${(await _dir()).path}/$_enabledFile');
+      if (!f.existsSync()) return true;
+      final j = jsonDecode(await f.readAsString()) as Map;
+      return j['enabled'] == true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> setEnabled(bool v) async {
+    try {
+      final f = File('${(await _dir()).path}/$_enabledFile');
+      await f.writeAsString(jsonEncode({'enabled': v}));
+      if (!v) await _clearSnapshots();
+    } catch (_) {
+      // Settings failures are silent — a failed toggle just means the
+      // user has to re-tap; it should never crash the manage screen.
+    }
+  }
+
+  static String _slug(String key) =>
+      key.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+
+  /// Returns null when caching is off, the key has never been written,
+  /// or the on-disk file is corrupt. Shape is {at: ISO, data: ...}.
+  static Future<CacheEntry?> load(String key) async {
+    if (!await isEnabled()) return null;
+    try {
+      final f = File('${(await _dir()).path}/${_slug(key)}.json');
+      if (!f.existsSync()) return null;
+      final j = jsonDecode(await f.readAsString()) as Map;
+      final at = DateTime.tryParse(j['at']?.toString() ?? '');
+      if (at == null) return null;
+      return CacheEntry(at: at, data: j['data']);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> save(String key, Object? data) async {
+    if (!await isEnabled()) return;
+    try {
+      final f = File('${(await _dir()).path}/${_slug(key)}.json');
+      await f.writeAsString(jsonEncode({
+        'at': DateTime.now().toIso8601String(),
+        'data': data,
+      }));
+    } catch (_) {
+      // Non-fatal — the view already has fresh data.
+    }
+  }
+
+  static Future<void> _clearSnapshots() async {
+    try {
+      final d = await _dir();
+      for (final f in d.listSync()) {
+        if (f is File && !f.path.endsWith(_enabledFile)) {
+          try {
+            f.deleteSync();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+}
+
+class CacheEntry {
+  const CacheEntry({required this.at, required this.data});
+  final DateTime at;
+  final Object? data;
+}

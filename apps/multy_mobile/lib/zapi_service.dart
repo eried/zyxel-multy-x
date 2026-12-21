@@ -609,6 +609,23 @@ class SystemState {
     if (h > 0) return '${h}h ${m}m';
     return '${m}m';
   }
+
+  /// Round-trip shape: fromJson(toJson(x)) == x. Used by the disk cache.
+  Map<String, dynamic> toJson() => {
+        'platform': {
+          'model-name': model,
+          'software-version': firmware,
+          'serial-number': serial,
+        },
+        'clock': {
+          'uptime': uptimeSeconds,
+          'current-datetime': datetime,
+        },
+        'usage': {
+          'cpu': cpuPercent,
+          'memory': memPercent,
+        },
+      };
 }
 
 /// One SSID broadcast interface (ath0, ath1, …) — the authoritative
@@ -716,6 +733,12 @@ class MeshNode {
         mac: j['mac-address']?.toString() ?? j['mac']?.toString() ?? '',
         backhaulRssi: int.tryParse(j['rssi']?.toString() ?? ''),
       );
+
+  Map<String, dynamic> toJson() => {
+        'extender': model,
+        'mac-address': mac,
+        if (backhaulRssi != null) 'rssi': backhaulRssi.toString(),
+      };
 }
 
 /// The support-extender RPC returns one row per puck in the mesh —
@@ -903,4 +926,29 @@ class ConnectedDevice {
       representMac: unit['represent-mac']?.toString() ?? '',
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'alive-status': online,
+        'device-name': name,
+        'host-name': hostName,
+        'id': mac,
+        'ipv4-address': ipv4,
+        'device-type': deviceType,
+        'connection-type': connectionType,
+        'wifi-status': {
+          'radio': radioBand,
+          if (rssi != null) 'rssi': rssi,
+        },
+        'guest': guest,
+        'al-mac': alMac,
+        'host-type': hostType,
+        'manufacturer': manufacturer,
+        'os-type': osType,
+        if (meshRole.isNotEmpty || meshModel.isNotEmpty || representMac.isNotEmpty)
+          'device': {
+            'role': meshRole,
+            'model-name': meshModel,
+            'represent-mac': representMac,
+          },
+      };
 }
