@@ -673,6 +673,22 @@ class WifiBss {
       enabled: j['admin-status']?.toString() == 'up' || j['enabled'] == true,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'name': interfaceName,
+        'if-ssid:ssid': ssid,
+        'if-ssid:security': security,
+        'if-ssid:base-interface': baseRadio,
+        'if-ssid:ssid-mode': ssidMode,
+        'admin-status': enabled ? 'up' : 'down',
+        'if-ssid:psk-setting': {
+          'if-ssid:psk': {
+            'case_if-ssid:key-passphrase': {
+              'if-ssid:key-passphrase': passphrase,
+            },
+          },
+        },
+      };
 }
 
 /// A user-facing WiFi network — one SSID that may span multiple BSSes

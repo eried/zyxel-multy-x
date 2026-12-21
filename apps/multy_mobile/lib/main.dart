@@ -592,9 +592,14 @@ class _SiteScreenState extends State<SiteScreen> {
         for (final e in (d['extenders'] as List? ?? const []))
           if (e is Map) MeshNode.fromJson(e.cast<String, dynamic>())
       ];
+      final bss = [
+        for (final e in (d['wifi'] as List? ?? const []))
+          if (e is Map) WifiBss.fromJson(e.cast<String, dynamic>())
+      ];
       setState(() {
         _state = sys;
         _extenders = ext;
+        _wifiNetworks = bss.isEmpty ? null : groupWifiBssByNetwork(bss);
         _onlineDevices = (d['onlineDevices'] as num?)?.toInt();
         _totalDevices = (d['totalDevices'] as num?)?.toInt();
         _fetchedAt = entry.at;
@@ -626,10 +631,12 @@ class _SiteScreenState extends State<SiteScreen> {
         _fromCache = false;
       });
 
+      List<WifiBss> wifiBss = const [];
       Future<void> wifi() async {
         try {
           final bss = await widget.service.fetchWifiBssList().timeout(t);
           if (!mounted) return;
+          wifiBss = bss;
           setState(() => _wifiNetworks = groupWifiBssByNetwork(bss));
         } catch (e) {
           debugPrint('[Site] fetchWifiBssList failed: $e');
@@ -670,11 +677,14 @@ class _SiteScreenState extends State<SiteScreen> {
       await devices();
 
       // Persist whatever came back so the next cold open can paint
-      // the router card, extender list and device counts instantly.
+      // the router card, extender list, wifi card and device counts
+      // instantly.
       // ignore: discarded_futures
       LocalCache.save(_cacheKey, {
         'system': sys.toJson(),
         'extenders': [for (final e in (_extenders ?? const [])) e.toJson()],
+        if (wifiBss.isNotEmpty)
+          'wifi': [for (final b in wifiBss) b.toJson()],
         if (_onlineDevices != null) 'onlineDevices': _onlineDevices,
         if (_totalDevices != null) 'totalDevices': _totalDevices,
       });
@@ -1582,11 +1592,32 @@ class _WifiScreenState extends State<WifiScreen> {
   String? _error;
   List<WifiNetwork>? _networks;
   bool _showBackhaul = false;
+  DateTime? _fetchedAt;
+  bool _fromCache = false;
+  String get _cacheKey => 'wifi:${widget.service.routerJid}';
 
   @override
   void initState() {
     super.initState();
+    _hydrateFromCache();
     _refresh();
+  }
+
+  Future<void> _hydrateFromCache() async {
+    final entry = await LocalCache.load(_cacheKey);
+    if (!mounted || entry == null) return;
+    if (_networks != null && !_fromCache) return;
+    try {
+      final bss = [
+        for (final e in (entry.data as List? ?? const []))
+          if (e is Map) WifiBss.fromJson(e.cast<String, dynamic>())
+      ];
+      setState(() {
+        _networks = groupWifiBssByNetwork(bss);
+        _fetchedAt = entry.at;
+        _fromCache = true;
+      });
+    } catch (_) {}
   }
 
   Future<void> _refresh() async {
@@ -1597,7 +1628,13 @@ class _WifiScreenState extends State<WifiScreen> {
     try {
       final bss = await widget.service.fetchWifiBssList();
       if (!mounted) return;
-      setState(() => _networks = groupWifiBssByNetwork(bss));
+      setState(() {
+        _networks = groupWifiBssByNetwork(bss);
+        _fetchedAt = DateTime.now();
+        _fromCache = false;
+      });
+      // ignore: discarded_futures
+      LocalCache.save(_cacheKey, [for (final b in bss) b.toJson()]);
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -1615,7 +1652,18 @@ class _WifiScreenState extends State<WifiScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('WiFi'),
+        title: Row(children: [
+          const Text('WiFi'),
+          if (_fromCache && _fetchedAt != null) ...[
+            const SizedBox(width: 10),
+            Text(
+              'cached · ${relativeAge(_fetchedAt!)}',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+          ],
+        ]),
         actions: [
           IconButton(
               onPressed: _loading ? null : _refresh,
