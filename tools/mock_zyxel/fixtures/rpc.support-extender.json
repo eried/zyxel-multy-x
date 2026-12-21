@@ -1,0 +1,24 @@
+{
+  "status": "SUCCESS",
+  "data": {
+    "output": {
+      "extender-list": [
+        {
+          "extender": "WSQ50 (mock)",
+          "mac-address": "aa:bb:cc:dd:ee:00",
+          "rssi": "0"
+        },
+        {
+          "extender": "WSQ20 (mock extender)",
+          "mac-address": "aa:bb:cc:dd:ee:10",
+          "rssi": "-54"
+        },
+        {
+          "extender": "WSQ20 (mock extender 2)",
+          "mac-address": "aa:bb:cc:dd:ee:11",
+          "rssi": "-71"
+        }
+      ]
+    }
+  }
+}

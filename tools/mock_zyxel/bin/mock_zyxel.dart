@@ -279,8 +279,13 @@ class _MockSession {
         if (r is Map) Map<String, dynamic>.from(r)
     ];
     if (kind == 'add-rule') {
-      final maxIdx = rules.fold<int>(
-          0, (m, r) => (r['service-index'] as num?)?.toInt() ?? m) ;
+      // Take the real max so an add after a mid-list delete does not
+      // reuse an existing index. Earlier `(m, r) => r['service-index']
+      // ?? m` returned the last rule's index rather than the max.
+      final maxIdx = rules.fold<int>(0, (m, r) {
+        final idx = (r['service-index'] as num?)?.toInt() ?? 0;
+        return idx > m ? idx : m;
+      });
       rules.add({
         'service-index': maxIdx + 1,
         'service': input['service'] ?? '',
