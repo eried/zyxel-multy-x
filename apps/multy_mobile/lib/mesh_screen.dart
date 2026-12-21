@@ -1394,7 +1394,10 @@ class _MeshPainter extends CustomPainter {
       height: 1.1,
     );
 
-    final maxCaptionW = 95 * zoom;
+    // Enough room for ~22 chars at the base font, which covers model
+    // names like "WSQ20 (mock extender)" and sublabels like
+    // "Extender · backhaul 85%" without an ellipsis.
+    final maxCaptionW = 160 * zoom;
     final primaryTp = TextPainter(
       text: TextSpan(text: primary, style: primaryStyle),
       textDirection: TextDirection.ltr,
@@ -1413,8 +1416,8 @@ class _MeshPainter extends CustomPainter {
     }
 
     final totalH = primaryTp.height + (secondaryTp?.height ?? 0);
-    final padX = 6.0;
-    final padY = 2.0;
+    const padX = 7.0;
+    const padY = 3.0;
     final maxW = math.max(primaryTp.width, secondaryTp?.width ?? 0);
 
     final bgRect = Rect.fromCenter(
@@ -1422,9 +1425,18 @@ class _MeshPainter extends CustomPainter {
       width: maxW + padX * 2,
       height: totalH + padY * 2,
     );
+    // Pill background follows the theme: in light mode a near-opaque
+    // white sticker over the canvas, in dark mode the surface colour so
+    // the near-white label text has something dark to sit on. Earlier
+    // this was `Colors.white @ 0.85` in both themes, which washed the
+    // dark-mode labels out against the canvas.
+    final isDark = palette.canvas.computeLuminance() < 0.5;
+    final pillColor = isDark
+        ? palette.surface.withValues(alpha: 0.92 * fade)
+        : Colors.white.withValues(alpha: 0.92 * fade);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(bgRect, const Radius.circular(5)),
-      Paint()..color = Colors.white.withValues(alpha: 0.85 * fade),
+      RRect.fromRectAndRadius(bgRect, const Radius.circular(6)),
+      Paint()..color = pillColor,
     );
 
     primaryTp.paint(canvas, pos + Offset(-primaryTp.width / 2, 0));
