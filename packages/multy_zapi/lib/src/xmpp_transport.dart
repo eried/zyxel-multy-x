@@ -154,7 +154,7 @@ class XmppZapiTransport implements ZapiTransport {
       final close = s.indexOf('>', nameEnd);
       if (close < 0) return null;
       // Self-closing is impossible for a stream header.
-      return _Hit(s.substring(i, close + 1) + '</stream:stream>', close + 1);
+      return _Hit('${s.substring(i, close + 1)}</stream:stream>', close + 1);
     }
     // General element: scan with a depth counter, respecting "<![CDATA[..]]>".
     return _scanElement(s, i);

@@ -107,7 +107,9 @@ int _cmdModules(List<String> pos) {
     if (q.isNotEmpty &&
         !m.id.toLowerCase().contains(q) &&
         !m.root.contains(q) &&
-        !m.namespace.contains(q)) continue;
+        !m.namespace.contains(q)) {
+      continue;
+    }
     stdout.writeln('${m.id.padRight(42)}  ${m.kind.padRight(6)} ${m.root}');
   }
   return 0;
