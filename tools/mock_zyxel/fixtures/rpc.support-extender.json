@@ -6,17 +6,17 @@
         {
           "extender": "WSQ50 (mock)",
           "mac-address": "aa:bb:cc:dd:ee:00",
-          "rssi": "0"
+          "rssi": "100"
         },
         {
           "extender": "WSQ20 (mock extender)",
           "mac-address": "aa:bb:cc:dd:ee:10",
-          "rssi": "-54"
+          "rssi": "85"
         },
         {
           "extender": "WSQ20 (mock extender 2)",
           "mac-address": "aa:bb:cc:dd:ee:11",
-          "rssi": "-71"
+          "rssi": "62"
         }
       ]
     }
