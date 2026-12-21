@@ -17,15 +17,15 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   is the remaining iOS work before the app is functional in the
   simulator or on a device.
 - **Launcher icon source** (`lib/openmulty_mark.dart`): the chosen
-  mark (pearl disc, thin cyan→blue ring, OPEN/line/MULTY wordmark)
-  as a Dart CustomPainter. Used on the login/splash screen; the
-  same spec is in `tool/openmulty_icon.svg` for later rasterising
-  to the Android/iOS launcher PNGs via
-  `flutter_launcher_icons`.
+  mark (lineless cyan→blue ring with OPEN stacked above MULTY,
+  no disc behind — the adaptive-icon background shows through)
+  as a Dart CustomPainter. The Pillow pipeline in
+  `tool/gen_icon.py` matches the Dart painter and regenerates the
+  Android launcher PNGs on demand.
 - **Firmware tile** in All settings. Reads `system-devices-state`
   (RPC, read-only) and shows the controller firmware version plus
   the extender count.
-- **Signal legend** on the Mesh canvas — Strong/Good/Weak/Offline
+- **Signal legend** on the Mesh canvas — Strong/Good/Weak/Very weak
   colour pill, same four RGB bands the link colorer uses.
 - **Export router snapshot** tile in All settings: dumps every
   probed module to a timestamped JSON file in the app's documents
@@ -38,6 +38,25 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 ### Changed
 - Login-screen heading is now the painted icon (160 px) instead of
   the plain "OpenMulty" display text.
+- **Bottom-nav tabs stay mounted.** The scaffold body is now an
+  `IndexedStack`, so switching tabs no longer disposes the previous
+  tab's state and re-fires its data load. Mesh and Devices feel
+  instant on return after the first load.
+- **Mesh refresh fans out.** `fetchSystemState` resolves first and
+  unblocks the UI; extenders and network-devices then run in parallel
+  via `Future.wait`. The first load still shows a full-screen spinner;
+  a soft refresh keeps the cached mesh on screen.
+- **Mesh offline filter rebuilt.** The chip now actually hides
+  offline clients (the old build pre-filtered them out of
+  `_devices`, so the chip was a no-op). Default is **on**. Added a
+  "Near only (≥50%)" chip that keeps only Strong+Good clients. The
+  signal legend's <30% band is labelled **Very weak** (used to be
+  "Offline", which collided with the operational "device is offline"
+  wording elsewhere in the app).
+- **Mesh layout breathes.** Client-vs-client repulsion in the
+  force-directed layout now bakes in the caption footprint
+  (~95×30 px), so labels no longer pile on top of each other when
+  the house has many clients on the same puck.
 
 ### Fixed
 - **Extender list drops the main router's own row by model-match
