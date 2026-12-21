@@ -6,11 +6,13 @@ on:
     paths:
       - 'apps/multy_mobile/**'
       - 'packages/multy_zapi/**'
+      - 'tools/mock_zyxel/**'
       - '.github/workflows/flutter.yml'
   pull_request:
     paths:
       - 'apps/multy_mobile/**'
       - 'packages/multy_zapi/**'
+      - 'tools/mock_zyxel/**'
       - '.github/workflows/flutter.yml'
 
 jobs:
@@ -25,36 +27,46 @@ jobs:
           channel: 'stable'
           cache: true
 
-      # multy_zapi: pure-Dart tests for the protocol library.
+      # multy_zapi: pure-Dart protocol library.
       - name: pub get (multy_zapi)
         working-directory: packages/multy_zapi
         run: flutter pub get
+
+      - name: dart analyze (multy_zapi)
+        working-directory: packages/multy_zapi
+        run: dart analyze --fatal-infos --fatal-warnings
 
       - name: dart test (multy_zapi)
         working-directory: packages/multy_zapi
         run: dart test
 
-      # multy_mobile: unit-only tests + analyze + Android debug build.
-      # The widget-test harness hangs on this repo's painter tests, so
-      # we narrow to the listed files for now.
+      # mock_zyxel: dev harness for the write flows.
+      - name: pub get (mock_zyxel)
+        working-directory: tools/mock_zyxel
+        run: dart pub get
+
+      - name: dart analyze (mock_zyxel)
+        working-directory: tools/mock_zyxel
+        run: dart analyze --fatal-infos --fatal-warnings
+
+      - name: dart test (mock_zyxel)
+        working-directory: tools/mock_zyxel
+        run: dart test
+
+      # multy_mobile: the OpenMulty Android/iOS app. dart_test.yaml skips
+      # the icon-export tool tag, so `flutter test` runs the whole
+      # directory in ~1 s without hitting pumpAndSettle timeouts.
       - name: pub get (multy_mobile)
         working-directory: apps/multy_mobile
         run: flutter pub get
 
-      - name: Flutter analyze
+      - name: flutter analyze (multy_mobile)
         working-directory: apps/multy_mobile
-        run: flutter analyze --no-fatal-infos || true
+        run: flutter analyze
 
-      - name: Flutter test (unit only)
+      - name: flutter test (multy_mobile)
         working-directory: apps/multy_mobile
-        run: |
-          flutter test test/mac_vendor_test.dart
-          flutter test test/wifi_grouping_test.dart
-          flutter test test/signal_quality_test.dart
-          flutter test test/connected_device_test.dart
-          flutter test test/extender_dedupe_test.dart
-          flutter test test/system_state_test.dart
-          flutter test test/port_forward_test.dart
+        run: flutter test
 
       - name: Android debug build
         working-directory: apps/multy_mobile
