@@ -79,7 +79,8 @@ class _ConnectivityBannerState extends State<ConnectivityBanner> {
               Expanded(
                 child: Text(
                   age == null
-                      ? "Can't reach the router. Nothing cached yet."
+                      ? "Can't reach the router. Each tab shows its "
+                          "last known snapshot where available."
                       : 'Offline · showing cached data ($age)',
                   style: TextStyle(
                     color: cs.onErrorContainer,
