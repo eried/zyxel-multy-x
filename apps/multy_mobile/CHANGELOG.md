@@ -7,6 +7,22 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 ## Unreleased
 
 ### Added
+- **Disk cache for Site, Mesh, Devices and WiFi.** Each of those
+  screens now hydrates from a per-router JSON snapshot on cold start,
+  paints instantly, and swaps to the live data once the XMPP fetch
+  lands. A muted "cached · N min ago" badge rides along until it does.
+  Cache lives under `getApplicationSupportDirectory()/cache` as one
+  file per `{screen}:{routerJid}` key, with a toggle on the All
+  settings screen ("Cache Mesh and Devices on disk", default on) that
+  wipes every snapshot when flipped off. When the router is
+  unreachable the full-screen "Can't reach the router" cloud no
+  longer takes over usable cached data — a compact error card sits
+  above the cached cards instead. The Site cache merges with its
+  previous entry on save so a half-failed refresh (one card's RPC
+  flaked) doesn't erase the fields that did land.
+- `toJson` methods on `SystemState`, `MeshNode`, `ConnectedDevice`
+  and `WifiBss`, each round-trip-pinned by unit tests — these back
+  the new disk cache.
 - **iOS target scaffolded.** `flutter create --platforms=ios`
   generates the Runner Xcode project; Info.plist is rebranded to
   OpenMulty and declares `NSLocalNetworkUsageDescription` so iOS 14+
@@ -76,6 +92,18 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 - Several snackbars rephrased to a warmer tone (no change in
   behaviour; chasing a design-director decision from the last
   branding pass).
+- **Parental control subtitle is grammatical on empty state.** Used
+  to read "The 0 rules below are active." the moment the last rule
+  was deleted; now reads "No rules yet. Tap Block a device to add
+  one." for zero, "The rule below is active." for one, and
+  "The N rules below are active." for N≥2.
+- **Mesh captions readable in dark mode.** The caption pill that
+  rides under each puck/client was pinned to near-white regardless
+  of theme, which washed out the slate-100 label text against a
+  slate-50 pill. Now theme-aware (dark surface in dark mode), and
+  the caption max-width grew from 95 px → 160 px zoom-relative so
+  labels like "WSQ20 (mock extender)" and "Extender · backhaul 85%"
+  no longer ellipsise mid-word.
 
 ### Tooling
 - **Unit tests** at `apps/multy_mobile/test/`: 12 cases for the
@@ -86,6 +114,24 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   admin-status parsing) + 9 cases pinning `ConnectedDevice.fromJson`
   (mesh-unit nested device, displayName fallback priority, `*`
   placeholder, radio/is5G, guest). All pass in under a second.
+- **Analyzer is clean** (`flutter analyze` → "No issues found!").
+  Per-file `// ignore: deprecated_member_use` on each
+  `package:flutter/material.dart` import silences the phantom
+  "whole package is deprecated" warning current analyzer emits
+  against Flutter 3.50's generated material barrel, without
+  turning off real deprecations.
+- **dart_test.yaml** skips `tags: [tool]` by default; the icon
+  export widget-test (`export_icon_test.dart`) now carries that
+  tag so a routine `flutter test` finishes in ~1 s instead of
+  occasionally hitting the 10-minute timeout from its cold
+  `pumpAndSettle`. To regenerate the launcher icon:
+  `flutter test --tags tool test/export_icon_test.dart`.
+- **mock_zyxel: set-wifi RPC mutates the interfaces subtree.**
+  A WiFi rename or password change via the stock-shaped Main /
+  Guest editor now sticks across reload, grouping BSS entries by
+  SSID-name convention. Earlier behaviour was to log SUCCESS and
+  silently drop the write, so the edit flow never round-tripped
+  against the mock.
 - **GitHub Actions workflow** (`.github/workflows/flutter.yml`):
   pub get + `flutter analyze` + both unit suites + Android debug
   build on every push/PR touching the app or the zapi package.
