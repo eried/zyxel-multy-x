@@ -17,7 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:multy_mobile/openmulty_mark.dart';
 
 void main() {
-  testWidgets('export OpenMulty icon to tool/icon_1024.png', (tester) async {
+  testWidgets('export OpenMulty icon to tool/icon_1024.png', tags: ['tool'],
+      (tester) async {
     final key = GlobalKey();
     tester.view.physicalSize = const Size(1024, 1024);
     tester.view.devicePixelRatio = 1.0;

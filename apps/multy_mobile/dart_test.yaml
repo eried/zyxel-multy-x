@@ -1,0 +1,8 @@
+# Default `flutter test` run excludes tests tagged `tool`: the icon-export
+# "test" in test/export_icon_test.dart is a widget-driven one-shot that
+# writes tool/icon_1024.png, not a real spec, and it occasionally hangs
+# in pumpAndSettle on a cold run. To rebuild the icon manually:
+#   flutter test --tags tool test/export_icon_test.dart
+tags:
+  tool:
+    skip: "tool, not a real test - run with --tags tool to regenerate the icon"
