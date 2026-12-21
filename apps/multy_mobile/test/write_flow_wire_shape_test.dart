@@ -253,6 +253,59 @@ void main() {
     });
   });
 
+  group('LED switch', () {
+    test('setLedSwitch(true) sends ON under switch-led on wifi-system ns',
+        () async {
+      final t = _CapturingTransport()
+        ..reply = const {
+          'rpc-reply': {
+            'data': [
+              {'switch-led': {'status': 'SUCCESS'}}
+            ]
+          }
+        };
+      await _mkService(t).setLedSwitch(true);
+      final params = (t.sent[0]['rpc'] as Map)['params'] as Map;
+      expect(params['root'], 'switch-led');
+      expect(params['xmlns'],
+          'urn:zyxel:cpe:system:zyxel-system-wifi-system');
+      final input = (params['switch-led'] as Map)['input'] as Map;
+      expect(input['led-switch'], 'ON');
+      expect(input.containsKey('mac'), isFalse,
+          reason: 'controller target - no mac, no scope hint');
+    });
+
+    test('setLedSwitch(false) sends OFF', () async {
+      final t = _CapturingTransport()
+        ..reply = const {
+          'rpc-reply': {
+            'data': [
+              {'switch-led': {'status': 'SUCCESS'}}
+            ]
+          }
+        };
+      await _mkService(t).setLedSwitch(false);
+      final input = ((t.sent[0]['rpc'] as Map)['params']
+          as Map)['switch-led'] as Map;
+      expect((input['input'] as Map)['led-switch'], 'OFF');
+    });
+
+    test('setLedSwitch forwards mac when targeting an extender', () async {
+      final t = _CapturingTransport()
+        ..reply = const {
+          'rpc-reply': {
+            'data': [
+              {'switch-led': {'status': 'SUCCESS'}}
+            ]
+          }
+        };
+      await _mkService(t).setLedSwitch(true, mac: 'AA:BB:CC:DD:EE:FF');
+      final input = ((t.sent[0]['rpc'] as Map)['params']
+          as Map)['switch-led'] as Map;
+      expect((input['input'] as Map)['mac'], 'AA:BB:CC:DD:EE:FF');
+    });
+  });
+
   group('MAC block (temporary firewall ban)', () {
     test('blockDeviceMac defaults to 1 hour and uses the firewall ns',
         () async {

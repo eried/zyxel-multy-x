@@ -31,6 +31,13 @@ class _ManageScreenState extends State<ManageScreen> {
   final Map<String, _ProbeResult> _results = {};
   bool _loading = false;
   bool? _cacheEnabled; // null until we've read the preference once
+  // The router doesn't expose a cheap read for LED state, so we trust
+  // the last user action and persist it per router. Default assumes on
+  // (that's what the hardware ships with).
+  bool _ledOn = true;
+  bool _ledBusy = false;
+
+  String get _ledKey => 'led:${widget.service.routerJid}';
 
   @override
   void initState() {
@@ -39,6 +46,37 @@ class _ManageScreenState extends State<ManageScreen> {
     LocalCache.isEnabled().then((v) {
       if (mounted) setState(() => _cacheEnabled = v);
     });
+    LocalCache.load(_ledKey).then((entry) {
+      if (!mounted || entry == null) return;
+      final data = entry.data;
+      if (data is Map && data['on'] is bool) {
+        setState(() => _ledOn = data['on'] as bool);
+      }
+    });
+  }
+
+  Future<void> _toggleLed(bool v) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _ledOn = v;
+      _ledBusy = true;
+    });
+    try {
+      await widget.service.setLedSwitch(v);
+      await LocalCache.save(_ledKey, {'on': v});
+      if (!mounted) return;
+      setState(() => _ledBusy = false);
+      messenger.showSnackBar(SnackBar(
+          content: Text(v ? 'Router LEDs on.' : 'Router LEDs off.')));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _ledOn = !v;
+        _ledBusy = false;
+      });
+      messenger.showSnackBar(
+          SnackBar(content: Text('LED change failed: $e')));
+    }
   }
 
   Future<void> _refresh() async {
@@ -116,6 +154,26 @@ class _ManageScreenState extends State<ManageScreen> {
                     ok: 'Available', missing: 'Not exposed')),
             _tile('firmware', Icons.system_update, 'Firmware',
                 _firmwareSubtitle(_results['firmware'])),
+            Card(
+              child: SwitchListTile(
+                secondary: Icon(_ledOn
+                    ? Icons.lightbulb
+                    : Icons.lightbulb_outline),
+                title: const Text('Router LEDs'),
+                subtitle: Text(
+                  _ledOn
+                      ? 'On - status lights lit on the main router.'
+                      : 'Off - status lights dimmed. Flip back on if the '
+                          'router starts misbehaving.',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+                value: _ledOn,
+                onChanged: _ledBusy ? null : _toggleLed,
+              ),
+            ),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.save_alt),

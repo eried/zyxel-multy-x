@@ -301,6 +301,22 @@ extension ZapiFeatures on ZapiService {
     await rpc('system-restart', 'urn:zyxel:cpe:system:zyxel-system');
   }
 
+  /// RPC: switch the status LEDs on or off. Pattern + namespace lifted
+  /// from `StructInputSwitchLed` in the stock app's `com.zyxel.zapi`
+  /// package. Omitting `mac` targets the controller; passing one
+  /// targets that specific unit (useful for extenders later).
+  /// Brightness / RGB inputs are supported by the wire protocol but
+  /// WSQ5x units only honour the ON / OFF switch.
+  Future<void> setLedSwitch(bool on, {String? mac}) async {
+    final input = <String, dynamic>{
+      'led-switch': on ? 'ON' : 'OFF',
+    };
+    if (mac != null) input['mac'] = mac;
+    await rpc('switch-led',
+        'urn:zyxel:cpe:system:zyxel-system-wifi-system',
+        input: input);
+  }
+
   /// RPC: block a MAC address at the IPv4 firewall for `lastingTime`
   /// seconds. Zyxel's stock app defaults to 3600 (1 hour). Pattern +
   /// namespace reversed from StructInputBlock in the stock app.

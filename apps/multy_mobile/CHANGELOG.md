@@ -110,6 +110,14 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   `AlwaysScrollableScrollPhysics` so the pull works even on short
   lists. The AppBar refresh button stays. Mesh keeps its tap-to-
   refresh since the canvas eats vertical pan.
+- **Router LED toggle** on the All settings screen. Flips the status
+  lights via the `switch-led` RPC (namespace
+  `urn:zyxel:cpe:system:zyxel-system-wifi-system`, wire shape lifted
+  from `StructInputSwitchLed` in the stock app). Default assumes on;
+  the last user action persists per router in LocalCache so a relaunch
+  shows the state the user set, not a stale fetch. Failures revert the
+  switch and surface a snackbar. The router doesn't expose a cheap
+  read for LED state, so we trust the last action.
 
 ### Tooling
 - **Unit tests** at `apps/multy_mobile/test/`: 12 cases for the
