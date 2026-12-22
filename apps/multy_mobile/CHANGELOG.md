@@ -59,6 +59,11 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   they only added two slow, always-blocked rows.
 
 ### Changed
+
+- **Plain failure messages.** A failed save, delete or switch now says
+  what went wrong in one sentence (for example "Couldn't save. The
+  router refused it (error 4991).") instead of printing the raw
+  exception in the snackbar.
 - **Router requests are about three times faster on Android.** The
   app keeps one connection to the router open for follow-up requests
   (closed after 45 s idle) and reuses its sign-in tokens for up to

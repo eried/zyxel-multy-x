@@ -12,6 +12,7 @@ import 'ui_tokens.dart';
 import 'firmware_screen.dart';
 import 'security_info.dart';
 import 'wan_screen.dart';
+import 'error_view.dart';
 import 'zapi_service.dart';
 
 // "All settings" screen: discovers which optional features the router
@@ -78,7 +79,7 @@ class _ManageScreenState extends State<ManageScreen> {
         _ledBusy = false;
       });
       messenger.showSnackBar(
-          SnackBar(content: Text('LED change failed: $e')));
+          SnackBar(content: Text(failureMessage('LED change failed', e))));
     }
   }
 
@@ -372,7 +373,7 @@ class _ManageScreenState extends State<ManageScreen> {
       if (!mounted) return;
       setState(() => _upnpBusy = false);
       messenger.showSnackBar(
-          SnackBar(content: Text('UPnP change failed: $e')));
+          SnackBar(content: Text(failureMessage('UPnP change failed', e))));
     }
   }
   bool _exporting = false;
@@ -481,7 +482,7 @@ class _ManageScreenState extends State<ManageScreen> {
       if (!mounted) return;
       setState(() => _firewallBusy = false);
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Firewall change failed: $e')));
+          SnackBar(content: Text(failureMessage('Firewall change failed', e))));
     }
   }
 

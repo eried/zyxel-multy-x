@@ -116,7 +116,7 @@ class _ParentalControlScreenState extends State<ParentalControlScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Couldn't change state: $e")));
+          SnackBar(content: Text(failureMessage("Couldn't change state", e))));
       setState(() => _enabled = !next);
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -219,7 +219,7 @@ class _ParentalControlScreenState extends State<ParentalControlScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text("Couldn't save: $e"),
+          content: Text(failureMessage("Couldn't save", e)),
           duration: const Duration(seconds: 7)));
       setState(() => _rules = rollback);
     } finally {

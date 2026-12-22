@@ -814,7 +814,7 @@ class _SiteScreenState extends State<SiteScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Reboot didn't go through: $e")));
+            SnackBar(content: Text(failureMessage("Reboot didn't go through", e))));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -1920,7 +1920,7 @@ class _EditWifiScreenState extends State<EditWifiScreen> {
           content: Text('Saved. Devices will reconnect in a few seconds.')));
       Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) _snack("Couldn't save: $e");
+      if (mounted) _snack(failureMessage("Couldn't save", e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -2252,7 +2252,7 @@ class _DhcpScreenState extends State<DhcpScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Couldn't remove it: $e")));
+            SnackBar(content: Text(failureMessage("Couldn't remove it", e))));
         setState(() => _loading = false);
       }
     }
@@ -2395,7 +2395,7 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Couldn't add that: $e")));
+            SnackBar(content: Text(failureMessage("Couldn't add that", e))));
         setState(() => _loading = false);
       }
     }
@@ -2444,7 +2444,7 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Couldn't delete it: $e")));
+            SnackBar(content: Text(failureMessage("Couldn't delete it", e))));
         setState(() => _loading = false);
       }
     }

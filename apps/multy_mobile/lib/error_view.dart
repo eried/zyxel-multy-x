@@ -10,6 +10,42 @@ import 'package:flutter/services.dart';
 ///
 /// Keep it the only error presenter the app uses. If something new fails
 /// in a new way, teach the headline map here, not the screen.
+/// One plain sentence for a failed router request. Used by the full
+/// error view and by snackbars, so a failed save never shows a raw
+/// exception.
+String routerErrorHeadline(Object error) {
+  final raw = error.toString();
+  final e = raw.toLowerCase();
+  if (e.contains('failed to connect') ||
+      e.contains('sockettimeout') ||
+      e.contains('connection refused') ||
+      e.contains('unreachable')) {
+    return "Can't reach the router.";
+  }
+  if (e.contains('authentication') ||
+      e.contains('sasl') ||
+      e.contains('not-authorized')) {
+    return 'Router refused the login.';
+  }
+  if (e.contains('timeout')) {
+    return 'Router took too long to answer.';
+  }
+  final code = RegExp(r'router error (\d+)').firstMatch(raw)?.group(1);
+  if (code != null) return 'The router refused it (error $code).';
+  if (e.contains('empty data') || e.contains('malformed')) {
+    return "Router sent an answer the app didn't understand.";
+  }
+  return 'Something went wrong talking to the router.';
+}
+
+/// "Couldn't save. The router refused it (error 4991)."
+String failureMessage(String what, Object error) {
+  // The snackbar stays short; the full text goes to the log for bug
+  // reports.
+  debugPrint('[error] $what: $error');
+  return '$what. ${routerErrorHeadline(error)}';
+}
+
 class RouterErrorView extends StatelessWidget {
   const RouterErrorView({
     super.key,
@@ -26,27 +62,7 @@ class RouterErrorView extends StatelessWidget {
   /// read fails but the rest of the screen is still valid).
   final bool compact;
 
-  String get _headline {
-    final e = error.toLowerCase();
-    if (e.contains('failed to connect') ||
-        e.contains('sockettimeout') ||
-        e.contains('connection refused') ||
-        e.contains('unreachable')) {
-      return "Can't reach the router.";
-    }
-    if (e.contains('authentication') ||
-        e.contains('sasl') ||
-        e.contains('not-authorized')) {
-      return 'Router refused the login.';
-    }
-    if (e.contains('timeout')) {
-      return 'Router took too long to answer.';
-    }
-    if (e.contains('empty data') || e.contains('malformed')) {
-      return "Router sent an answer the app didn't understand.";
-    }
-    return 'Something went wrong talking to the router.';
-  }
+  String get _headline => routerErrorHeadline(error);
 
   @override
   Widget build(BuildContext context) {
