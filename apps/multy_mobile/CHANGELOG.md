@@ -7,6 +7,9 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 ## Unreleased
 
 ### Fixed
+- **Mesh unit snapped back when dragged.** Resting a finger on it
+  before moving counted as a long-press, which sent it home. The
+  long-press is gone; "Undo all moves" is now a button in Filters.
 - **Extender drawn twice on the mesh map.** The router lists it among
   the clients as "Repeater"; it is no longer shown as a device.
 - **"Connected devices" on the Site tab** opened the Mesh tab. It now
@@ -78,6 +81,7 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   The per-row budget now covers time spent in the request queue.
 
 ### Changed
+- **Signal colour legend removed** from the mesh map.
 - **Start-up screen is white** in light and dark mode, so the logo
   sits on white as it does on the launcher.
 - **Device details open as a dialog** on the Devices tab instead of a

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -54,28 +53,12 @@ class _MeshScreenState extends State<MeshScreen> {
   // Set by the world when it layouts; used by the "fit" action.
   final GlobalKey<_MeshWorldState> _worldKey = GlobalKey<_MeshWorldState>();
 
-  // The signal legend auto-hides so the mesh canvas is not permanently
-  // obscured. Any pointer event (tap, pan, pinch) shows it; a timer
-  // fades it back out after a short idle window.
-  final ValueNotifier<bool> _legendVisible = ValueNotifier<bool>(true);
-  Timer? _legendTimer;
-
-  void _pokeLegend() {
-    _legendTimer?.cancel();
-    if (!_legendVisible.value) _legendVisible.value = true;
-    _legendTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted) _legendVisible.value = false;
-    });
-  }
-
   @override
   void initState() {
     super.initState();
     _hydrateFromCache();
     _refresh();
     widget.service.reconnected.addListener(_onReconnected);
-    // Show on first paint, then let the idle timer fade it out.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _pokeLegend());
   }
 
   void _onReconnected() {
@@ -114,8 +97,6 @@ class _MeshScreenState extends State<MeshScreen> {
   @override
   void dispose() {
     widget.service.reconnected.removeListener(_onReconnected);
-    _legendTimer?.cancel();
-    _legendVisible.dispose();
     super.dispose();
   }
 
@@ -348,25 +329,13 @@ class _MeshScreenState extends State<MeshScreen> {
               ? const Center(child: CircularProgressIndicator())
               : Stack(
                   children: [
-                    // Any pointer activity on the canvas reveals the
-                    // legend; Listener fires before children so the
-                    // world's own gestures still work.
-                    Listener(
-                      behavior: HitTestBehavior.translucent,
-                      onPointerDown: (_) => _pokeLegend(),
-                      onPointerMove: (_) => _pokeLegend(),
-                      child: _MeshWorld(
-                        key: _worldKey,
-                        layoutKey: 'meshlayout:${widget.service.routerJid}',
-                        system: _system!,
-                        extenders: _extenders ?? const [],
-                        devices: _filteredDevices(),
-                        onTapNode: _openSheet,
-                      ),
-                    ),
-                    Positioned(
-                      left: 12, right: 12, bottom: 12,
-                      child: _SignalLegend(visible: _legendVisible),
+                    _MeshWorld(
+                      key: _worldKey,
+                      layoutKey: 'meshlayout:${widget.service.routerJid}',
+                      system: _system!,
+                      extenders: _extenders ?? const [],
+                      devices: _filteredDevices(),
+                      onTapNode: _openSheet,
                     ),
                   ],
                 ),
@@ -464,10 +433,20 @@ class _MeshScreenState extends State<MeshScreen> {
                 const SizedBox(height: 16),
                 Text(
                   'Drag a device or a mesh unit to arrange the map. '
-                  'Long-press one to send it back, or the main router to '
-                  'undo every move.',
+                  'The map remembers where you put them.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      _worldKey.currentState?.resetLayout();
+                      Navigator.pop(context);
+                    },
+                    icon: const Icon(Icons.undo, size: 18),
+                    label: const Text('Undo all moves'),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Row(children: [
@@ -711,9 +690,9 @@ class _Node {
   Offset vel = Offset.zero;
   bool pinned = false;
   /// The user dropped this node somewhere; it stays there instead of
-  /// drifting back to its computed spot. Long-press releases it.
+  /// drifting back to its computed spot.
   bool anchored = false;
-  /// Computed spot, kept so a long-press can send the node back.
+  /// Computed spot, where "Undo all moves" sends the node back.
   double homeAngle;
   double homeDist;
   final int? rssi;
@@ -1312,8 +1291,8 @@ class _MeshWorldState extends State<_MeshWorld>
     _pinching = false;
   }
 
-  /// Long-press on the main router: undo every move.
-  void _resetLayout() {
+  /// Undo every move (the button on the Filters sheet).
+  void resetLayout() {
     setState(() {
       final router = _nodes.first;
       final home = _home;
@@ -1339,34 +1318,6 @@ class _MeshWorldState extends State<_MeshWorld>
       }
     });
     _saved.clear();
-    _saveLayout();
-  }
-
-  /// Long-press: send a node the user placed back to its computed spot,
-  /// or hold one where it is now.
-  void _toggleAnchor(_Node n) {
-    if (n.kind == _Kind.router) return _resetLayout();
-    setState(() {
-      if (n.anchored) {
-        n.anchored = false;
-        n.targetAngle = n.homeAngle;
-        n.targetDist = n.homeDist;
-        final c = _byId[n.orbitCenterId];
-        if (n.kind == _Kind.extender && c != null) {
-          final to = c.pos +
-              Offset(math.cos(n.homeAngle), math.sin(n.homeAngle)) *
-                  n.homeDist;
-          final d = to - n.pos;
-          n.pos = to;
-          for (final o in _nodes) {
-            if (o.orbitCenterId == n.id) o.pos += d;
-          }
-        }
-      } else {
-        _retarget(n);
-        n.anchored = true;
-      }
-    });
     _saveLayout();
   }
 
@@ -1419,10 +1370,6 @@ class _MeshWorldState extends State<_MeshWorld>
         onTapUp: (d) {
           final hit = _hitTest(_screenToWorld(d.localPosition));
           if (hit != null) widget.onTapNode(hit);
-        },
-        onLongPressStart: (d) {
-          final hit = _hitTest(_screenToWorld(d.localPosition));
-          if (hit != null) _toggleAnchor(hit);
         },
         onScaleStart: _onScaleStart,
         onScaleUpdate: _onScaleUpdate,
@@ -1871,77 +1818,4 @@ class _MeshPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MeshPainter old) => true;
-}
-
-// Four colored dots in a pill. Reads straight from signalBands in
-// signal_quality.dart so the legend can't drift from the thresholds
-// the mesh canvas actually paints with. Appears on interaction and
-// fades out after `fadeAfter` of idle, so the mesh canvas is not
-// obscured by a permanent legend.
-class _SignalLegend extends StatelessWidget {
-  const _SignalLegend({required this.visible});
-
-  final ValueListenable<bool> visible;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final items = [
-      for (final s in signalBands) (s.color, s.label),
-    ];
-    return IgnorePointer(
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: ValueListenableBuilder<bool>(
-          valueListenable: visible,
-          builder: (ctx, show, child) => AnimatedOpacity(
-            opacity: show ? 1 : 0,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOut,
-            child: child,
-          ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              // surfaceContainerHigh is tuned for both light and dark; the
-              // earlier `surface * 0.9` was nearly invisible on dark mode.
-              color: cs.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: cs.outlineVariant, width: 0.5),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x1F000000),
-                  blurRadius: 10,
-                  offset: Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < items.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 12),
-                  Container(
-                    width: 10, height: 10,
-                    decoration: BoxDecoration(
-                      color: items[i].$1,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    items[i].$2,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: cs.onSurface,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
