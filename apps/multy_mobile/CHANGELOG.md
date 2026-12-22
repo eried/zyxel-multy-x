@@ -27,6 +27,10 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   was lost now says the connection dropped and that the change may
   still have gone through, and being offline says "No internet
   connection" instead of "Something went wrong".
+- **Devices list order.** Devices the router has no name for (shown
+  by MAC address) no longer sit at the top; named devices come first.
+- **Mesh backhaul label** is drawn above the device icons, so a device
+  sitting on the link no longer covers it.
 - **DNS save is now a merge.** It was sent as a `replace` of the WAN
   entry carrying only the DNS block, which risked dropping the other
   internet settings. Only the DNS fields are touched now.

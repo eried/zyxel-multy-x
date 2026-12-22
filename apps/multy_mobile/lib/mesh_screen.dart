@@ -1197,6 +1197,7 @@ class _MeshPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (nodes.isEmpty) return;
+    final pills = <VoidCallback>[];
 
     // Soft radial background so the view feels like a canvas, not a sheet.
     final bgRect = Offset.zero & size;
@@ -1273,9 +1274,10 @@ class _MeshPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round;
         canvas.drawLine(a, b, p);
 
-        // "backhaul XX%" pill at the tie midpoint.
+        // "backhaul XX%" pill at the tie midpoint, painted after the
+        // nodes so a client sitting on the line cannot cover it.
         final mid = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2);
-        _paintPill(canvas, mid, 'bh $rssi%', col);
+        pills.add(() => _paintPill(canvas, mid, 'bh $rssi%', col));
         continue;
       }
 
@@ -1304,6 +1306,9 @@ class _MeshPainter extends CustomPainter {
     }
     for (final paintLabel in ringLabels) {
       paintLabel();
+    }
+    for (final paintPill in pills) {
+      paintPill();
     }
   }
 

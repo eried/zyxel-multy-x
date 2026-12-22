@@ -1144,8 +1144,15 @@ class _DevicesScreenState extends State<DevicesScreen> {
     });
     try {
       final devs = await widget.service.fetchNetworkDevices();
+      // Online first, then named devices A to Z, then the ones the
+      // router has no name for (shown by MAC), by address.
+      bool unnamed(ConnectedDevice d) =>
+          d.displayName.isEmpty || d.displayName == '*';
       devs.sort((a, b) {
         if (a.online != b.online) return a.online ? -1 : 1;
+        final ua = unnamed(a), ub = unnamed(b);
+        if (ua != ub) return ua ? 1 : -1;
+        if (ua) return a.mac.toLowerCase().compareTo(b.mac.toLowerCase());
         return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
       });
       if (!mounted) return;
