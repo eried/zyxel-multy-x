@@ -88,6 +88,11 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   selection but did nothing.
 
 ### Added
+- **Port forwards and DHCP reservations open instantly.** The last
+  list the router gave is shown at once, marked "Saved copy", and is
+  read-only until the router's own list replaces it. Changes always
+  go to the router, never to the saved copy. With the router out of
+  reach you can still read the list.
 - **Tap a device for details and actions.** The Devices list opens a
   sheet with type, vendor, IP, MAC and connection, plus: keep this IP,
   open a port to this device (the port forward form opens with the

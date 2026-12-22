@@ -2381,10 +2381,30 @@ class _DhcpScreenState extends State<DhcpScreen> {
   List<DhcpReservation>? _reservations;
   List<ConnectedDevice>? _devices;
 
+  /// Set while the list on screen is a saved copy; null once the
+  /// router's own list is showing. Rows are read-only until then.
+  DateTime? _cachedAt;
+  String get _cacheKey => 'dhcp:${widget.service.routerJid}';
+
   @override
   void initState() {
     super.initState();
+    _hydrate();
     _refresh();
+  }
+
+  Future<void> _hydrate() async {
+    final entry = await LocalCache.load(_cacheKey);
+    if (!mounted || entry == null || _reservations != null) return;
+    final data = entry.data;
+    if (data is! List) return;
+    setState(() {
+      _reservations = [
+        for (final e in data)
+          if (e is Map) DhcpReservation.fromJson(e.cast<String, dynamic>())
+      ];
+      _cachedAt = entry.at;
+    });
   }
 
   Future<void> _refresh() async {
@@ -2400,7 +2420,10 @@ class _DhcpScreenState extends State<DhcpScreen> {
       setState(() {
         _reservations = r;
         _devices = d;
+        _cachedAt = null;
       });
+      // ignore: discarded_futures
+      LocalCache.save(_cacheKey, [for (final e in r) e.toJson()]);
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -2657,23 +2680,28 @@ class _DhcpScreenState extends State<DhcpScreen> {
   }
 
   Widget _body() {
-    if (_error != null) {
+    final list = _reservations;
+    if (_error != null && (list == null || _cachedAt == null)) {
       return RouterErrorView(error: _error!, onRetry: _refresh);
     }
-    final list = _reservations;
     if (list == null) return const Center(child: CircularProgressIndicator());
+    // A saved copy is for reading; changes wait for the router's list.
+    final busy = _loading || _cachedAt != null;
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
         padding: const EdgeInsets.only(bottom: 90),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
+          if (_cachedAt != null)
+            SavedCopyNote(
+                at: _cachedAt!, reading: _loading, onRetry: _refresh),
           if (list.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 60),
               child: Center(
                 child: FilledButton.icon(
-                  onPressed: _loading ? null : _pickDeviceAndReserve,
+                  onPressed: busy ? null : _pickDeviceAndReserve,
                   icon: const Icon(Icons.add),
                   label: const Text('Reserve a device'),
                 ),
@@ -2688,16 +2716,16 @@ class _DhcpScreenState extends State<DhcpScreen> {
               title: Text(r.ip, style: const TextStyle(fontWeight: FontWeight.w500)),
               subtitle: Text(
                   '${r.mac.toUpperCase()}${_nameFor(r.mac).isEmpty ? '' : ' · ${_nameFor(r.mac)}'}'),
-              onTap: _loading ? null : () => _edit(r),
+              onTap: busy ? null : () => _edit(r),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                 IconButton(
                   icon: const Icon(Icons.edit_outlined),
-                  onPressed: _loading ? null : () => _edit(r),
+                  onPressed: busy ? null : () => _edit(r),
                   tooltip: 'Change address',
                 ),
                 IconButton(
                   icon: const Icon(Icons.delete_outline),
-                  onPressed: _loading ? null : () => _remove(r),
+                  onPressed: busy ? null : () => _remove(r),
                   tooltip: 'Remove reservation',
                 ),
               ]),
@@ -2732,12 +2760,40 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
   String? _error;
   PortForwardStatus? _status;
 
+  /// Set while the list on screen is a saved copy; null once the
+  /// router's own list is showing. Rows are read-only until then,
+  /// because a rule is changed by its position in the router's list.
+  DateTime? _cachedAt;
+  String get _cacheKey => 'portfw:${widget.service.routerJid}';
+
   @override
   void initState() {
     super.initState();
+    _hydrate();
     _refresh().then((_) {
-      if (mounted && widget.newRuleForIp != null && _status != null) _add();
+      if (mounted &&
+          widget.newRuleForIp != null &&
+          _status != null &&
+          _cachedAt == null) {
+        _add();
+      }
     });
+  }
+
+  Future<void> _hydrate() async {
+    final entry = await LocalCache.load(_cacheKey);
+    if (!mounted || entry == null || _status != null) return;
+    final data = entry.data;
+    if (data is! Map) return;
+    setState(() {
+      _status = PortForwardStatus.fromJson(data.cast<String, dynamic>());
+      _cachedAt = entry.at;
+    });
+  }
+
+  void _remember(PortForwardStatus s) {
+    // ignore: discarded_futures
+    LocalCache.save(_cacheKey, s.toJson());
   }
 
   Future<void> _refresh() async {
@@ -2751,7 +2807,11 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     try {
       final s = await widget.service.fetchPortForwards();
       if (!mounted) return;
-      setState(() => _status = s);
+      setState(() {
+        _status = s;
+        _cachedAt = null;
+      });
+      _remember(s);
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -2774,7 +2834,10 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
   bool _lockRows = false;
 
   bool _locked(PortForwardRule r) =>
-      _loading || r.index < 0 || (_settling && _lockRows);
+      _loading ||
+      _cachedAt != null ||
+      r.index < 0 ||
+      (_settling && _lockRows);
 
   void _afterChange(
     String done,
@@ -2861,6 +2924,7 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
           // Whatever the router last said wins, even if it never agreed.
           if (last != null) _status = last;
         });
+        if (last != null) _remember(last);
         if (unconfirmed != null) {
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text(unconfirmed)));
@@ -3028,7 +3092,7 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _loading ? null : _add,
+        onPressed: _loading || _cachedAt != null ? null : _add,
         icon: const Icon(Icons.add),
         label: const Text('Add rule'),
       ),
@@ -3037,10 +3101,10 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
   }
 
   Widget _body() {
-    if (_error != null) {
+    final s = _status;
+    if (_error != null && (s == null || _cachedAt == null)) {
       return RouterErrorView(error: _error!, onRetry: _refresh);
     }
-    final s = _status;
     if (s == null) return const Center(child: CircularProgressIndicator());
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -3048,6 +3112,9 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
         padding: const EdgeInsets.only(bottom: 90),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
+          if (_cachedAt != null)
+            SavedCopyNote(
+                at: _cachedAt!, reading: _loading, onRetry: _refresh),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Row(children: [
@@ -3066,7 +3133,7 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
               padding: const EdgeInsets.symmetric(vertical: 60),
               child: Center(
                 child: FilledButton.icon(
-                  onPressed: _loading ? null : _add,
+                  onPressed: _loading || _cachedAt != null ? null : _add,
                   icon: const Icon(Icons.add),
                   label: const Text('Add rule'),
                 ),
@@ -3402,6 +3469,48 @@ class _LanScanScreenState extends State<LanScanScreen> {
                 ),
         ),
       ],
+    );
+  }
+}
+
+/// Line above a list that is a saved copy, not yet the router's own.
+/// Rows under it are read-only until the router answers.
+class SavedCopyNote extends StatelessWidget {
+  const SavedCopyNote(
+      {super.key, required this.at, required this.reading, this.onRetry});
+  final DateTime at;
+  final bool reading;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surfaceContainerHighest,
+      child: InkWell(
+        onTap: reading ? null : onRetry,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(children: [
+            Icon(Icons.history, size: 18, color: cs.onSurfaceVariant),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                reading
+                    ? 'Saved copy from ${relativeAge(at)}. Reading the router...'
+                    : 'Saved copy from ${relativeAge(at)}. '
+                        "Can't reach the router, tap to retry.",
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+              ),
+            ),
+            if (reading)
+              const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
+          ]),
+        ),
+      ),
     );
   }
 }

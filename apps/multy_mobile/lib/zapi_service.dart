@@ -1006,12 +1006,19 @@ class DhcpReservation {
         mac: j['mac']?.toString() ?? j['mac-addr']?.toString() ?? '',
         ip: j['ip']?.toString() ?? j['ipv4-addr']?.toString() ?? '',
       );
+
+  Map<String, dynamic> toJson() => {'mac': mac, 'ip': ip};
 }
 
 class PortForwardStatus {
   PortForwardStatus({required this.enabled, required this.rules});
   final bool enabled;
   final List<PortForwardRule> rules;
+
+  Map<String, dynamic> toJson() => {
+        'port-forward-enable': enabled,
+        'port-forward-rules': [for (final r in rules) r.toJson()],
+      };
 
   factory PortForwardStatus.fromJson(Map<String, dynamic> j) {
     final list = (j['port-forward-rules'] as List?) ?? const [];
@@ -1052,6 +1059,16 @@ class PortForwardRule {
         localIp: j['local-ip']?.toString() ?? '',
         enabled: j['enable'] == true,
       );
+
+  Map<String, dynamic> toJson() => {
+        'service-index': index,
+        'service': service,
+        'protocol': protocol,
+        'external-port': externalPort,
+        'internal-port': internalPort,
+        'local-ip': localIp,
+        'enable': enabled,
+      };
 }
 
 class ConnectedDevice {
