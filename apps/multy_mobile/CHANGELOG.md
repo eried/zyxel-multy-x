@@ -7,6 +7,10 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 ## Unreleased
 
 ### Fixed
+- **Tabs showing old data.** Each tab read the router once at start
+  and then kept that snapshot, so a tab could show an hour-old list.
+  A tab now reads again when you come back to it, or back to the app,
+  and its data is more than a minute old.
 - **Mesh unit snapped back when dragged.** Resting a finger on it
   before moving counted as a long-press, which sent it home. The
   long-press is gone; "Undo all moves" is now a button in Filters.

@@ -10,6 +10,7 @@ import 'local_cache.dart';
 import 'mac_vendor.dart';
 import 'main.dart' show PortForwardScreen;
 import 'signal_quality.dart';
+import 'tab_refresh.dart';
 import 'ui_tokens.dart';
 import 'zapi_service.dart';
 
@@ -27,7 +28,19 @@ class MeshScreen extends StatefulWidget {
   State<MeshScreen> createState() => _MeshScreenState();
 }
 
-class _MeshScreenState extends State<MeshScreen> {
+class _MeshScreenState extends State<MeshScreen>
+    with RefreshWhenShown<MeshScreen> {
+  @override
+  int get tabIndex => 1;
+  @override
+  DateTime? get lastRead => _readAt;
+  @override
+  bool get refreshing => _loading;
+  @override
+  void refreshNow() => _refresh();
+
+  // When the router was last read in full.
+  DateTime? _readAt;
   bool _loading = false;
   String? _error;
   SystemState? _system;
@@ -202,6 +215,7 @@ class _MeshScreenState extends State<MeshScreen> {
         _devices = clients;
         _routerAlMac = routerAlMac;
         _cachedAt = null;
+        _readAt = DateTime.now();
       });
       // Persist the just-landed snapshot so the next cold open paints
       // instantly. Any failure is swallowed by LocalCache.save itself.

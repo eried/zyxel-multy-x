@@ -1256,3 +1256,19 @@ List<ConnectedDevice> assignToExtender(List<ConnectedDevice> devices,
           : d
   ];
 }
+
+/// "WSQ20 (extender)" or "Main unit" for an online WiFi device, once
+/// [assignToExtender] has marked the list; null when it is not known
+/// (wired, offline, a mesh unit itself, or an unmarked list).
+String? meshUnitLabel(List<ConnectedDevice> all, ConnectedDevice d) {
+  if (!d.online || d.ethernet || d.isMeshUnit) return null;
+  if (!all.any((e) => e.alMac.isNotEmpty)) return null;
+  if (d.alMac.isEmpty) return 'Main unit';
+  for (final u in all) {
+    if (u.isMeshUnit && u.mac.toLowerCase() == d.alMac.toLowerCase()) {
+      final name = u.hostName.isNotEmpty ? u.hostName : u.displayName;
+      return '$name (extender)';
+    }
+  }
+  return null;
+}

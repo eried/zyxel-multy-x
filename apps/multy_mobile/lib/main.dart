@@ -21,6 +21,7 @@ import 'parental_screen.dart';
 import 'router_history.dart';
 import 'signal_quality.dart';
 import 'site_switcher.dart';
+import 'tab_refresh.dart';
 import 'local_cache.dart';
 import 'ui_tokens.dart';
 import 'zapi_service.dart';
@@ -310,7 +311,13 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    activeTab.value = _tab;
     _initRouter();
+  }
+
+  void _selectTab(int i) {
+    setState(() => _tab = i);
+    activeTab.value = i;
   }
 
   Future<void> _initRouter() async {
@@ -496,7 +503,7 @@ class _HomeShellState extends State<HomeShell> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: _selectTab,
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Site'),
           NavigationDestination(icon: Icon(Icons.hub_outlined), selectedIcon: Icon(Icons.hub), label: 'Mesh'),
@@ -623,7 +630,17 @@ class SiteScreen extends StatefulWidget {
   State<SiteScreen> createState() => _SiteScreenState();
 }
 
-class _SiteScreenState extends State<SiteScreen> {
+class _SiteScreenState extends State<SiteScreen>
+    with RefreshWhenShown<SiteScreen> {
+  @override
+  int get tabIndex => 0;
+  @override
+  DateTime? get lastRead => _fromCache ? null : _fetchedAt;
+  @override
+  bool get refreshing => _loading;
+  @override
+  void refreshNow() => _refresh();
+
   bool _loading = false;
   String? _error;
   SystemState? _state;
@@ -1091,8 +1108,7 @@ class _SiteScreenState extends State<SiteScreen> {
   /// Switch the bottom tab: 1 Mesh, 2 Devices, 3 WiFi.
   void _goTab(int i) {
     final shell = context.findAncestorStateOfType<_HomeShellState>();
-    // ignore: invalid_use_of_protected_member
-    shell?.setState(() => shell._tab = i);
+    shell?._selectTab(i);
   }
 
   Widget _detailRow(BuildContext ctx, String k, String v, {bool copy = false}) {
@@ -1236,7 +1252,17 @@ class DevicesScreen extends StatefulWidget {
   State<DevicesScreen> createState() => _DevicesScreenState();
 }
 
-class _DevicesScreenState extends State<DevicesScreen> {
+class _DevicesScreenState extends State<DevicesScreen>
+    with RefreshWhenShown<DevicesScreen> {
+  @override
+  int get tabIndex => 2;
+  @override
+  DateTime? get lastRead => _fromCache ? null : _fetchedAt;
+  @override
+  bool get refreshing => _loading;
+  @override
+  void refreshNow() => _refresh();
+
   bool _loading = false;
   String? _error;
   List<ConnectedDevice>? _devices;
@@ -1348,21 +1374,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
     } catch (_) {}
   }
 
-  /// "WSQ20 (extender)" or "Main unit" for an online WiFi device, when
-  /// the list has been marked; null when it is not known.
-  String? _unitOf(ConnectedDevice d) {
-    final all = _devices ?? const <ConnectedDevice>[];
-    if (!d.online || d.ethernet || d.isMeshUnit) return null;
-    if (!all.any((e) => e.alMac.isNotEmpty)) return null;
-    if (d.alMac.isEmpty) return 'Main unit';
-    for (final u in all) {
-      if (u.isMeshUnit && u.mac.toLowerCase() == d.alMac.toLowerCase()) {
-        final name = u.hostName.isNotEmpty ? u.hostName : u.displayName;
-        return '$name (extender)';
-      }
-    }
-    return null;
-  }
+  String? _unitOf(ConnectedDevice d) =>
+      meshUnitLabel(_devices ?? const <ConnectedDevice>[], d);
 
   List<ConnectedDevice> _filtered() {
     final src = _devices ?? const <ConnectedDevice>[];
@@ -2078,7 +2091,17 @@ class WifiScreen extends StatefulWidget {
   State<WifiScreen> createState() => _WifiScreenState();
 }
 
-class _WifiScreenState extends State<WifiScreen> {
+class _WifiScreenState extends State<WifiScreen>
+    with RefreshWhenShown<WifiScreen> {
+  @override
+  int get tabIndex => 3;
+  @override
+  DateTime? get lastRead => _fromCache ? null : _fetchedAt;
+  @override
+  bool get refreshing => _loading;
+  @override
+  void refreshNow() => _refresh();
+
   bool _loading = false;
   String? _error;
   List<WifiNetwork>? _networks;
