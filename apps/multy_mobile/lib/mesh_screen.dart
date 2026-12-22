@@ -1289,6 +1289,18 @@ class _MeshWorldState extends State<_MeshWorld>
         n.targetDist = n.homeDist;
         if (n.orbitCenterId == router.id && !_isUnit(n)) n.pos += delta;
       }
+      // Units jump straight home with their devices; left to the
+      // physics they would crawl back through the crowd.
+      for (final n in _nodes.where((n) => n.kind == _Kind.extender)) {
+        final c = _byId[n.orbitCenterId] ?? router;
+        final to = c.pos +
+            Offset(math.cos(n.homeAngle), math.sin(n.homeAngle)) * n.homeDist;
+        final d = to - n.pos;
+        n.pos = to;
+        for (final o in _nodes) {
+          if (o.orbitCenterId == n.id) o.pos += d;
+        }
+      }
     });
     _saved.clear();
     _saveLayout();
@@ -1303,6 +1315,17 @@ class _MeshWorldState extends State<_MeshWorld>
         n.anchored = false;
         n.targetAngle = n.homeAngle;
         n.targetDist = n.homeDist;
+        final c = _byId[n.orbitCenterId];
+        if (n.kind == _Kind.extender && c != null) {
+          final to = c.pos +
+              Offset(math.cos(n.homeAngle), math.sin(n.homeAngle)) *
+                  n.homeDist;
+          final d = to - n.pos;
+          n.pos = to;
+          for (final o in _nodes) {
+            if (o.orbitCenterId == n.id) o.pos += d;
+          }
+        }
       } else {
         _retarget(n);
         n.anchored = true;
