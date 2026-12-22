@@ -196,7 +196,8 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       if (!ok) setState(() => _error = 'Could not open browser');
     } catch (e) {
-      setState(() => _error = 'Could not open browser: $e');
+      debugPrint('[error] open browser: $e');
+      setState(() => _error = 'Could not open browser');
     } finally {
       auth.close();
     }

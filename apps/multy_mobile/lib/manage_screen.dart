@@ -484,7 +484,10 @@ class _ManageScreenState extends State<ManageScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Couldn't export: $e")));
+          SnackBar(
+              content: Text(e is FileSystemException
+                  ? "Couldn't export. The file could not be written."
+                  : failureMessage("Couldn't export", e))));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }

@@ -20,6 +20,9 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   app's connection before the answer arrives. A lost answer is now
   checked against the router's list instead of reported as a failure,
   and the app stops waiting after 12 seconds instead of 60.
+- **Raw error text in two messages.** A failed snapshot export and a
+  failed browser launch at sign-in showed the technical error. Both
+  now show a plain sentence; the detail goes to the log.
 - **DNS save showed an error although it was saved.** The router
   restarts its internet connection to apply new DNS servers. The app
   now waits for it to come back and reads the setting to confirm.
