@@ -673,6 +673,13 @@ class _Node {
   final int? backhaulRssi;
 }
 
+class _Ring {
+  const _Ring(this.centerId, this.radius, this.label);
+  final String centerId;
+  final double radius;
+  final String label;
+}
+
 class _MeshWorld extends StatefulWidget {
   const _MeshWorld({
     super.key,
@@ -718,10 +725,38 @@ class _MeshWorldState extends State<_MeshWorld>
   @override
   void didUpdateWidget(covariant _MeshWorld old) {
     super.didUpdateWidget(old);
-    if (old.devices.length != widget.devices.length ||
-        old.extenders.length != widget.extenders.length) {
+    final sig = _signature();
+    if (sig != _lastSignature) {
+      _lastSignature = sig;
       _rebuildNodes();
     }
+  }
+
+  String _lastSignature = '';
+
+  // Changes whenever the set of nodes, their uplink or their signal does.
+  String _signature() => [
+        for (final e in widget.extenders) 'e${e.mac}:${e.backhaulRssi}',
+        for (final d in widget.devices)
+          '${d.mac}:${d.rssi}:${d.alMac}:${d.ethernet}:${d.is5G}',
+      ].join('|');
+
+  // Guide rings drawn behind the nodes: (orbit center id, radius, label).
+  List<_Ring> _rings = const [];
+
+  // Signal percent -> distance from the uplink. Linear, so the guide
+  // rings are evenly spaced and distance reads directly as signal.
+  static double _distFor(num signal, double baseR, double outerR) =>
+      baseR + (100 - signal.clamp(0, 100)) / 100 * (outerR - baseR);
+
+  // Stable 0..1 value per device, so a device keeps its direction from
+  // the uplink no matter which other devices are shown or filtered out.
+  static double _unitHash(String s) {
+    var h = 0x811c9dc5;
+    for (final c in s.toLowerCase().codeUnits) {
+      h = ((h ^ c) * 0x01000193) & 0xffffffff;
+    }
+    return (h & 0xffffff) / 0x1000000;
   }
 
   @override
@@ -747,7 +782,6 @@ class _MeshWorldState extends State<_MeshWorld>
     if (_size == Size.zero) return;
     final center = Offset(_size.width / 2, _size.height * 0.5);
     final minSide = math.min(_size.width, _size.height);
-    final maxR = minSide * 0.44;
 
     final nodes = <_Node>[];
 
@@ -766,14 +800,27 @@ class _MeshWorldState extends State<_MeshWorld>
     );
     nodes.add(router);
 
-    // Extenders: inner ring, placed at fixed sectors around the router.
-    // Push them well clear of the router so each has room for its own
-    // cluster of clients without overlapping the main unit's.
+    // Same scale for every uplink: 100% signal sits on the inner ring,
+    // 0% on the outer one. The world is larger than the screen on
+    // purpose; pan, pinch or use "fit" to see the weak end.
+    final baseR = minSide * 0.22;
+    final outerR = minSide * 0.90;
+    final rings = <_Ring>[];
+    void addRings(String centerId) {
+      for (final pct in const [75, 50, 25]) {
+        rings.add(_Ring(centerId, _distFor(pct, baseR, outerR), '$pct%'));
+      }
+    }
+
+    addRings(router.id);
+
+    // Extenders sit at their backhaul signal on that scale, pushed out
+    // by a fixed margin so their own clients have room.
     final extNodes = <_Node>[];
     for (var i = 0; i < widget.extenders.length; i++) {
       final e = widget.extenders[i];
       final rssi = (e.backhaulRssi ?? 70).clamp(10, 100);
-      final r = minSide * 0.38 + (100 - rssi) * 0.6;
+      final r = _distFor(rssi, baseR, outerR) + minSide * 0.35;
       final a = widget.extenders.length == 1
           ? -math.pi / 2  // directly above the router
           : (-math.pi / 2 + i * 2 * math.pi / widget.extenders.length);
@@ -793,6 +840,7 @@ class _MeshWorldState extends State<_MeshWorld>
       );
       nodes.add(n);
       extNodes.add(n);
+      addRings(n.id);
     }
 
     // Group clients by the mesh node they are attached to. al-mac on
@@ -809,116 +857,49 @@ class _MeshWorldState extends State<_MeshWorld>
       }
     }
 
-    final perGroup = <String, List<ConnectedDevice>>{};
     for (final d in widget.devices) {
-      final via = extendersByMac[norm(d.alMac)]?.id ?? router.id;
-      perGroup.putIfAbsent(via, () => []).add(d);
-    }
-
-    // For each orbit center (router + each extender) drop its clients
-    // into three band arcs. Clients to the router take the whole
-    // perimeter; extender clients take an arc facing away from the
-    // router so they look visually grouped around their uplink.
-    for (final entry in perGroup.entries) {
-      final centerNode = entry.key == router.id
-          ? router
-          : extNodes.firstWhere((n) => n.id == entry.key);
-      final centerPos = centerNode.pos;
-      final isRouter = centerNode.id == router.id;
-      // Router owns the big outer ring; extender clients sit in a
-      // tighter half-ring above the extender so the two clusters feel
-      // distinct.
-      final baseR =
-          isRouter ? minSide * 0.22 : centerNode.radius + minSide * 0.10;
-      final outerR =
-          isRouter ? maxR : centerNode.radius + minSide * 0.22;
-
-      // Arc span: router = full circle; extender = half circle facing
-      // away from the router so we see an obvious cluster.
-      double arcStart, arcEnd;
+      final centerNode = extendersByMac[norm(d.alMac)] ?? router;
+      final isRouter = identical(centerNode, router);
+      // Direction: fixed per device (hash of its MAC). Router clients
+      // may sit anywhere around it; an extender's clients keep to the
+      // side facing away from the router so the two groups stay apart.
+      final h = _unitHash(d.mac);
+      double angle;
       if (isRouter) {
-        arcStart = -math.pi;
-        arcEnd = math.pi;
+        angle = -math.pi + h * 2 * math.pi;
       } else {
-        final toCenter = math.atan2(
-            centerPos.dy - center.dy, centerPos.dx - center.dx);
-        arcStart = toCenter - math.pi * 0.65;
-        arcEnd = toCenter + math.pi * 0.65;
+        final away = math.atan2(
+            centerNode.pos.dy - center.dy, centerNode.pos.dx - center.dx);
+        angle = away + (h - 0.5) * math.pi * 1.3;
       }
-
-      final list = entry.value;
-      final wired = list.where((c) => c.ethernet).toList();
-      final b5 = list.where((c) => !c.ethernet && c.is5G).toList();
-      final b24 = list.where((c) => !c.ethernet && !c.is5G).toList();
-
-      _distributeInSector(
-        nodes: nodes,
-        items: wired,
-        centerNode: centerNode,
-        arcStart: arcStart + (arcEnd - arcStart) * 0.0,
-        arcEnd: arcStart + (arcEnd - arcStart) * 0.25,
-        baseR: baseR,
-        outerR: outerR,
-        accent: _MeshPalette.bandEth,
-        is5G: false,
-      );
-      _distributeInSector(
-        nodes: nodes,
-        items: b5,
-        centerNode: centerNode,
-        arcStart: arcStart + (arcEnd - arcStart) * 0.26,
-        arcEnd: arcStart + (arcEnd - arcStart) * 0.62,
-        baseR: baseR,
-        outerR: outerR,
-        accent: _MeshPalette.band5,
-        is5G: true,
-      );
-      _distributeInSector(
-        nodes: nodes,
-        items: b24,
-        centerNode: centerNode,
-        arcStart: arcStart + (arcEnd - arcStart) * 0.63,
-        arcEnd: arcStart + (arcEnd - arcStart) * 1.0,
-        baseR: baseR,
-        outerR: outerR,
-        accent: _MeshPalette.band24,
-        is5G: false,
-      );
+      // Distance: signal only. Wired clients have no signal, so they
+      // sit just inside the 100% ring.
+      final r = d.ethernet
+          ? baseR * 0.8
+          : _distFor(d.rssi ?? 50, baseR, outerR);
+      final accent = d.ethernet
+          ? _MeshPalette.bandEth
+          : (d.is5G ? _MeshPalette.band5 : _MeshPalette.band24);
+      nodes.add(_mkClient(
+          d, centerNode, angle, r, accent, !d.ethernet && d.is5G));
     }
 
+    // Nodes that were already on screen stay where they are, so a
+    // filter or refresh does not reshuffle the picture.
+    for (final n in nodes) {
+      final was = _byId[n.id];
+      if (was != null && was.orbitCenterId == n.orbitCenterId) {
+        n.pos = was.pos;
+        n.anchored = was.anchored;
+        if (n.anchored) n.targetAngle = was.targetAngle;
+      }
+    }
+
+    _rings = rings;
     _nodes = nodes;
     _byId
       ..clear()
       ..addEntries(_nodes.map((n) => MapEntry(n.id, n)));
-  }
-
-  void _distributeInSector({
-    required List<_Node> nodes,
-    required List<ConnectedDevice> items,
-    required _Node centerNode,
-    required double arcStart,
-    required double arcEnd,
-    required double baseR,
-    required double outerR,
-    required Color accent,
-    required bool is5G,
-  }) {
-    if (items.isEmpty) return;
-    final sorted = [...items]
-      ..sort((a, b) => (b.rssi ?? 0).compareTo(a.rssi ?? 0));
-    final span = arcEnd - arcStart;
-    for (var i = 0; i < sorted.length; i++) {
-      final frac = sorted.length == 1 ? 0.5 : (i + 0.5) / sorted.length;
-      final angle = arcStart + span * frac;
-      final rssi = (sorted[i].rssi ?? 50).clamp(0, 100);
-      // Signal quality -> distance: strong clients hug the uplink,
-      // weak ones get pushed much further out so a glance tells you
-      // which links are solid. Cubic falloff to amplify the spread.
-      final q = (100 - rssi) / 100;
-      final r = baseR + q * q * (outerR - baseR) * 1.2;
-      nodes.add(_mkClient(
-        sorted[i], centerNode, angle, r, accent, is5G));
-    }
   }
 
   _Node _mkClient(ConnectedDevice c, _Node centerNode, double angle,
@@ -986,12 +967,14 @@ class _MeshWorldState extends State<_MeshWorld>
 
       final outward = delta / dist;
       final radialErr = n.targetDist - dist;
-      final radialForce = outward * radialErr * 8.0;
+      final radialForce = outward * radialErr * 14.0;
 
       final tgtAngle = n.anchored ? angle : n.targetAngle;
       final angleErr = _wrapAngle(tgtAngle - angle);
       final tangent = Offset(-delta.dy / dist, delta.dx / dist);
-      final angularForce = tangent * angleErr * dist * 3.0;
+      // Weak pull back to the device's own direction; neighbours
+      // pushing sideways win, so crowded rings spread along the ring.
+      final angularForce = tangent * angleErr * dist * 0.8;
 
       // Pairwise repulsion - clients get a wide bubble that includes
       // room for the caption underneath, and an even wider one around
@@ -1009,7 +992,7 @@ class _MeshWorldState extends State<_MeshWorld>
         // 3.2 for client-client gives ~128px gap between icon centers
         // (icon 40 + 80 caption column + 8 breathing room). 2.3 for
         // unit neighbours keeps mesh units well clear.
-        final minD = (n.radius + o.radius) * (otherIsUnit ? 2.3 : 3.2);
+        final minD = (n.radius + o.radius) * (otherIsUnit ? 2.3 : 3.0);
         if (d2 < minD * minD && d2 > 0.01) {
           final d = math.sqrt(d2);
           repel += (dd / d) * (minD - d) * 200.0;
@@ -1024,11 +1007,25 @@ class _MeshWorldState extends State<_MeshWorld>
         step = step / step.distance * maxStep;
       }
       n.pos += step;
+
+      // Distance is the signal reading: neighbours may nudge a node
+      // sideways along its ring, but only a few pixels in or out.
+      final rel = n.pos - center;
+      final d = rel.distance;
+      if (d > 0.1) {
+        final tol = n.kind == _Kind.extender ? 0.0 : _radialSlack;
+        final clamped = d.clamp(n.targetDist - tol, n.targetDist + tol);
+        if (clamped != d) n.pos = center + rel / d * clamped.toDouble();
+      }
     }
     for (final n in _nodes) {
       if (n.pinned) n.vel = Offset.zero;
     }
   }
+
+  // How far a client may sit off its signal ring to make room for a
+  // neighbour's caption. About one ring-label step is 5% of signal.
+  static const double _radialSlack = 34;
 
   static double _wrapAngle(double a) {
     while (a > math.pi) {
@@ -1161,6 +1158,7 @@ class _MeshWorldState extends State<_MeshWorld>
           painter: _MeshPainter(
             nodes: _nodes,
             byId: _byId,
+            rings: _rings,
             zoom: _zoom,
             pan: _pan,
             phase: _phase,
@@ -1178,11 +1176,13 @@ class _MeshPainter extends CustomPainter {
   _MeshPainter({
     required this.nodes,
     required this.byId,
+    required this.rings,
     required this.zoom,
     required this.pan,
     required this.phase,
     required this.palette,
   });
+  final List<_Ring> rings;
   final List<_Node> nodes;
   final Map<String, _Node> byId;
   final double zoom;
@@ -1204,6 +1204,47 @@ class _MeshPainter extends CustomPainter {
         radius: 0.9,
       ).createShader(bgRect);
     canvas.drawRect(bgRect, bgPaint);
+
+    // Signal guide rings around each mesh unit: a client on the 50%
+    // ring has a 50% link to that unit. Labelled on the main router
+    // only, to keep the canvas quiet.
+    // Labels are painted last so node captions cannot cover them.
+    final ringLabels = <VoidCallback>[];
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = palette.muted.withValues(alpha: 0.16);
+    for (final ring in rings) {
+      final c = byId[ring.centerId];
+      if (c == null) continue;
+      final cp = _p(c.pos);
+      canvas.drawCircle(cp, ring.radius * zoom, ringPaint);
+      if (c.kind != _Kind.router) continue;
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '${ring.label} signal',
+          style: TextStyle(
+            color: palette.muted.withValues(alpha: 0.75),
+            fontSize: 9.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      // Lower-right of the ring, clear of the extender above.
+      final at = cp +
+          Offset(math.cos(math.pi / 4), math.sin(math.pi / 4)) *
+              (ring.radius * zoom);
+      final box = RRect.fromRectAndRadius(
+          Rect.fromCenter(
+              center: at, width: tp.width + 10, height: tp.height + 4),
+          const Radius.circular(6));
+      ringLabels.add(() {
+        canvas.drawRRect(
+            box, Paint()..color = palette.canvas.withValues(alpha: 0.85));
+        tp.paint(canvas, at - Offset(tp.width / 2, tp.height / 2));
+      });
+    }
 
     // Edges: each client to its orbit center. Extender-to-router drawn
     // as a solid thicker tie so the two clusters feel linked.
@@ -1258,6 +1299,9 @@ class _MeshPainter extends CustomPainter {
     }
     for (final n in nodes.where((n) => n.kind == _Kind.router)) {
       _paintMeshUnit(canvas, n, isMain: true);
+    }
+    for (final paintLabel in ringLabels) {
+      paintLabel();
     }
   }
 

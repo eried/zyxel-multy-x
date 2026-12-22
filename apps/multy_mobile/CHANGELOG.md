@@ -16,6 +16,29 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 - **Switching router shows that router's data at once** instead of the
   previous router's cards.
 
+- **Reserving an address works again.** Reservations are now written
+  the way the stock app does it (`add-static-ip` RPC with the full
+  list) and read back to confirm. The previous edit-config `replace`
+  on `lan` was rejected with router error 4991.
+- **Firmware row no longer shows error 2002.** `system-devices-state`
+  is read with get-config instead of as an RPC.
+- **No more random "Router refused the login" on Mesh or Devices.**
+  Requests are queued app-wide, so tabs refreshing at the same time no
+  longer invalidate each other's sign-in.
+
+### Added
+- **Edit a DHCP reservation.** Tap a row (or the pencil) to change its
+  address; the address is also editable when reserving.
+- **Internet (WAN) screen** with a readable summary and a DNS editor
+  (custom servers or the provider's). Connection type and MTU are
+  read-only on purpose.
+- **Signal rings on the Mesh map.** Distance from a mesh unit is now
+  the signal reading, with labelled 75 / 50 / 25% rings; each device
+  keeps a fixed direction, so filters no longer reshuffle the map.
+- **Router names.** Routers show the cloud name (for example
+  WSQ50-A3F8) instead of the raw JID, and a single router on the
+  account is selected automatically after sign-in.
+
 ### Changed
 - App is now named **Open Multy**, and the Android launcher icon is an
   adaptive icon on white so the ring fills the tile.

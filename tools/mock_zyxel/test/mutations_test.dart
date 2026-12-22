@@ -231,4 +231,71 @@ void main() {
       expect(applySetWifi({'operation': 'rpc'}, wifiFixture()), isNull);
     });
   });
+
+  group('applyAddStaticIp', () {
+    Map<String, dynamic> rpc(List<Map<String, dynamic>> list) => {
+          'params': {
+            'add-static-ip': {
+              'input': {'static-ip-list': list}
+            }
+          }
+        };
+    final lan = {
+      'network': [
+        {
+          'name': 'lan',
+          'enabled': true,
+          'opmode': {
+            'case_Router': {
+              'static-dhcp': {
+                'static-dhcp-table': [
+                  {'mac': 'aa:aa:aa:aa:aa:aa', 'ip': '192.168.1.5'}
+                ]
+              }
+            }
+          }
+        }
+      ]
+    };
+    List table(Map<String, dynamic> l) => (l['network'] as List).first['opmode']
+        ['case_Router']['static-dhcp']['static-dhcp-table'] as List;
+
+    test('list becomes the table; false rows are dropped', () {
+      final out = applyAddStaticIp(
+          rpc([
+            {
+              'mac-addr': 'AA:AA:AA:AA:AA:AA',
+              'ipv4-addr': '192.168.1.5',
+              'is-static-ip': false
+            },
+            {
+              'mac-addr': 'BB:BB:BB:BB:BB:BB',
+              'ipv4-addr': '192.168.1.6',
+              'is-static-ip': true
+            },
+          ]),
+          lan);
+      expect(table(out), [
+        {'mac': 'bb:bb:bb:bb:bb:bb', 'ip': '192.168.1.6'}
+      ]);
+      // other lan fields survive, input untouched
+      expect((out['network'] as List).first['enabled'], true);
+      expect(table(lan), hasLength(1));
+      expect(table(lan).first['mac'], 'aa:aa:aa:aa:aa:aa');
+    });
+
+    test('null lan seeds a network; malformed rpc changes nothing', () {
+      final out = applyAddStaticIp(
+          rpc([
+            {
+              'mac-addr': 'cc:cc:cc:cc:cc:cc',
+              'ipv4-addr': '10.0.0.2',
+              'is-static-ip': true
+            }
+          ]),
+          null);
+      expect(table(out), hasLength(1));
+      expect(applyAddStaticIp(const {'params': {}}, lan), same(lan));
+    });
+  });
 }

@@ -224,6 +224,14 @@ class _MockSession {
       return _ok({root: {'status': 'SUCCESS'}});
     }
 
+    // rpc add-static-ip: the stock DHCP-reservation write. Rebuild the
+    // static-dhcp-table inside the cached `lan` subtree from the list.
+    if (op == 'rpc' && root == 'add-static-ip') {
+      final cached = state.get('lan') ?? _loadFixture('get-config', 'lan');
+      state.put('lan', applyAddStaticIp(rpc, cached));
+      return _ok({root: {'status': 'SUCCESS'}});
+    }
+
     // rpc set-wifi on easy123: propagate SSID / passphrase / enabled to
     // the matching BSS entries in the cached `interfaces` subtree so a
     // WiFi edit sticks across reload. Network groups:

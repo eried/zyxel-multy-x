@@ -13,22 +13,25 @@ class RouterHistoryEntry {
   RouterHistoryEntry({
     required this.jid,
     this.label,
+    this.name,
     DateTime? lastUsed,
   }) : lastUsed = lastUsed ?? DateTime.now();
 
   final String jid;
-  String? label; // user-set nickname; null → fall back to jid-local part
+  String? label; // user-set nickname; wins over everything else
+  String? name; // name the cloud reports for the router, e.g. WSQ50-A3F8
   DateTime lastUsed;
 
   String get displayName {
     if (label != null && label!.isNotEmpty) return label!;
-    final at = jid.indexOf('@');
-    return at <= 0 ? jid : jid.substring(0, at);
+    if (name != null && name!.isNotEmpty) return name!;
+    return shortRouterName(jid);
   }
 
   Map<String, dynamic> toJson() => {
         'jid': jid,
         if (label != null) 'label': label,
+        if (name != null) 'name': name,
         'lastUsed': lastUsed.toIso8601String(),
       };
 
@@ -36,9 +39,28 @@ class RouterHistoryEntry {
       RouterHistoryEntry(
         jid: (j['jid'] ?? '').toString(),
         label: j['label']?.toString(),
+        name: j['name']?.toString(),
         lastUsed: DateTime.tryParse((j['lastUsed'] ?? '').toString()) ??
             DateTime.now(),
       );
+}
+
+/// A router JID without its `/resource` suffix, lowercased, so the same
+/// router compares equal however the JID was entered.
+String bareJid(String jid) {
+  final slash = jid.indexOf('/');
+  return (slash < 0 ? jid : jid.substring(0, slash)).trim().toLowerCase();
+}
+
+/// Readable fallback for a router we have no name for. Zyxel router JIDs
+/// look like `d<12-hex MAC>-S<serial>@xmpp.zyxel.com`; show `Multy-A3F8`
+/// (last four of the MAC) instead of that whole code.
+String shortRouterName(String jid) {
+  final at = jid.indexOf('@');
+  final local = at <= 0 ? jid : jid.substring(0, at);
+  final m = RegExp(r'^[a-zA-Z]?([0-9a-fA-F]{12})-').firstMatch(local);
+  if (m == null) return local;
+  return 'Multy-${m.group(1)!.substring(8).toUpperCase()}';
 }
 
 /// On-disk store for router history. Kept intentionally tiny: a single
@@ -84,13 +106,14 @@ class RouterHistoryStore {
 
   /// Insert-or-bump: a JID the user just switched to moves to the top
   /// with a fresh timestamp, keeping any previously set label.
-  static Future<void> touch(String jid) async {
+  static Future<void> touch(String jid, {String? name}) async {
     final list = [...entries.value];
     final i = list.indexWhere((e) => e.jid == jid);
     if (i >= 0) {
       list[i].lastUsed = DateTime.now();
+      if (name != null && name.isNotEmpty) list[i].name = name;
     } else {
-      list.insert(0, RouterHistoryEntry(jid: jid));
+      list.insert(0, RouterHistoryEntry(jid: jid, name: name));
     }
     list.sort((a, b) => b.lastUsed.compareTo(a.lastUsed));
     entries.value = list;
@@ -106,6 +129,23 @@ class RouterHistoryStore {
         e.label = (label?.isEmpty ?? true) ? null : label;
       }
     }
+    entries.value = list;
+    await _write();
+  }
+
+  /// Fill in cloud-reported names (keyed by bare JID) for routers already
+  /// in the history. User-set labels are left alone.
+  static Future<void> applyNames(Map<String, String> namesByBareJid) async {
+    var changed = false;
+    final list = [...entries.value];
+    for (final e in list) {
+      final n = namesByBareJid[bareJid(e.jid)];
+      if (n != null && n.isNotEmpty && e.name != n) {
+        e.name = n;
+        changed = true;
+      }
+    }
+    if (!changed) return;
     entries.value = list;
     await _write();
   }

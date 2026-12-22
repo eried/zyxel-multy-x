@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'local_cache.dart';
 import 'ui_tokens.dart';
+import 'wan_screen.dart';
 import 'zapi_service.dart';
 
 // "All settings" screen: discovers which optional features the router
@@ -147,7 +148,7 @@ class _ManageScreenState extends State<ManageScreen> {
             _tile('ddns', Icons.public, 'Dynamic DNS',
                 _resultSubtitle(_results['ddns'],
                     ok: 'Configured', missing: 'Not configured')),
-            _tile('wan', Icons.cable, 'WAN / internet',
+            _tile('wan', Icons.cable, 'Internet (WAN)',
                 _wanSubtitle(_results['wan'])),
             _tile('upnp', Icons.swap_vert, 'UPnP',
                 _resultSubtitle(_results['upnp'],
@@ -427,7 +428,13 @@ class _ManageScreenState extends State<ManageScreen> {
             : (enabled
                 ? const Icon(Icons.chevron_right)
                 : Icon(Icons.block, color: cs.onSurfaceVariant, size: 20)),
-        onTap: enabled ? () => _showRaw(title, r!.body!) : null,
+        onTap: !enabled
+            ? null
+            : (key == 'wan'
+                ? () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => WanScreen(
+                        service: widget.service, initial: r!.body!)))
+                : () => _showRaw(title, r!.body!)),
       ),
     );
   }
@@ -445,15 +452,7 @@ class _ManageScreenState extends State<ManageScreen> {
   String _wanSubtitle(_ProbeResult? r) {
     if (r == null) return 'Checking…';
     if (!r.ok) return r.error ?? 'Not exposed';
-    final b = r.body!;
-    final conns = (b['connection'] as List?) ?? const [];
-    if (conns.isEmpty) return 'No active connection';
-    final first = conns.first;
-    if (first is Map) {
-      final name = first['name'] ?? first['ip'] ?? '';
-      return 'WAN · $name';
-    }
-    return 'Configured';
+    return WanInfo.fromJson(r.body!)?.summary ?? 'No WAN settings reported';
   }
 
   String _firmwareSubtitle(_ProbeResult? r) {

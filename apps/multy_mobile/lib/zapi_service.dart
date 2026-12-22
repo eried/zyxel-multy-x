@@ -143,6 +143,36 @@ class ZapiService {
     return _unwrapGet(reply, root);
   }
 
+  /// RPC that changes something. Unlike [rpc] it does not insist on a
+  /// `data` payload in the reply (many write RPCs answer with a bare
+  /// status); it only turns an `rpc-error` into an exception.
+  Future<Map<String, dynamic>> rpcWrite(String root, String namespace,
+      {required Map<String, dynamic> input}) async {
+    final reply = await _send({
+      'rpc': {
+        'xmlns': 'urn:ietf:params:xml:ns:netconf:base:1.0',
+        'message-id': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        'operation': 'rpc',
+        'params': {
+          root: {'input': input},
+          'xmlns': namespace,
+          'root': root,
+        },
+      },
+    });
+    _throwOnRpcError(reply);
+    return reply;
+  }
+
+  static void _throwOnRpcError(Map<String, dynamic> reply) {
+    final rr = reply['rpc-reply'];
+    if (rr is Map && rr['rpc-error'] is Map) {
+      final err = rr['rpc-error'] as Map;
+      final code = (err['error-message'] as Map?)?['text']?.toString() ?? '?';
+      throw ZapiTransportError('router error $code: $err');
+    }
+  }
+
   /// edit-config: write a module. `config` is whatever goes under `<root>: ...`.
   ///
   /// `op` defaults to `merge` — the router keeps fields you don't send and
@@ -174,13 +204,27 @@ class ZapiService {
     return _send(body);
   }
 
-  Future<Map<String, dynamic>> _send(Map<String, dynamic> body) async {
+  // One request at a time, app-wide. Every request signs in to the XMPP
+  // relay with credentials that rotate on each account-info call, so two
+  // requests in flight (four tabs refreshing at once) invalidate each
+  // other and the loser fails with SASL <not-authorized/>. Static so
+  // every ZapiService instance shares the queue.
+  static Future<void> _queue = Future<void>.value();
+
+  Future<Map<String, dynamic>> _send(Map<String, dynamic> body) {
+    final done = Completer<void>();
+    final prev = _queue;
+    _queue = done.future;
+    return prev.then((_) => _sendNow(body)).whenComplete(done.complete);
+  }
+
+  Future<Map<String, dynamic>> _sendNow(Map<String, dynamic> body) async {
     // Retry only on SASL auth failures (xmpp password rotates on
     // every /api/v1/my/info call). Any *other* error — including
     // reply timeout — must not retry: the write may have landed on
     // the router and a blind resend duplicates it. This is why
     // add-rule and friends used to create two records per tap.
-    for (var attempt = 0; attempt < 2; attempt++) {
+    for (var attempt = 0; attempt < 3; attempt++) {
       final t = await _openTransport();
       try {
         final reply = await t.send(body);
@@ -190,7 +234,12 @@ class ZapiService {
         final s = e.toString();
         final isAuthFailure = s.contains('not-authorized') ||
             s.contains('SASL failed');
-        if (!isAuthFailure || attempt == 1) {
+        // Auth failures happen before the request is delivered, so
+        // retrying them is safe. Give the relay a moment between tries.
+        if (isAuthFailure && attempt < 2) {
+          await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
+        }
+        if (!isAuthFailure || attempt == 2) {
           connectivity.value = ConnectivityState(
             lastOkAt: connectivity.value.lastOkAt,
             lastErrorAt: DateTime.now(),
@@ -224,6 +273,9 @@ class ZapiService {
     throw ZapiTransportError('root $root missing in reply: $reply');
   }
 }
+
+/// Pause between read-backs after a DHCP write. Tests shorten it.
+Duration dhcpVerifyDelay = const Duration(milliseconds: 1500);
 
 /// Convenience readers — all the queries we need for the overview screen.
 extension ZapiFeatures on ZapiService {
@@ -366,12 +418,12 @@ extension ZapiFeatures on ZapiService {
   Future<Map<String, dynamic>?> probeUpnp() => _probeConfig(
       'top', 'urn:zyxel:cpe:applications:zyxel-applications-upnp');
 
-  /// system-devices-state RPC: returns firmware-version +
-  /// system-firmware-version for every paired puck (main router and each
-  /// extender). Read-only; no cloud round-trip, so this is safe to call
-  /// as a probe and won't nudge the auto-update state machine.
+  /// system-devices-state: firmware-version + system-firmware-version
+  /// for every paired puck (main router and each extender). The stock app
+  /// reads it with get-config; asking for it as an RPC makes the router
+  /// answer error 2002. Read-only, no cloud round-trip.
   Future<Map<String, dynamic>?> probeFirmware() async {
-    final r = await rpc('system-devices-state',
+    final r = await getConfig('system-devices-state',
         'urn:zyxel:cpe:system:zyxel-system-wifi-system');
     return r.isEmpty ? null : r;
   }
@@ -481,58 +533,93 @@ extension ZapiFeatures on ZapiService {
     ];
   }
 
-  /// Add or remove one DHCP reservation.
+  /// Set the WAN IPv4 DNS servers. An empty [servers] list means
+  /// "use the provider's DNS".
   ///
-  /// The stock Multy app does this by reading the whole StructLan,
-  /// mutating `network[0].opmode.case_Router.static-dhcp.static-dhcp-table[]`
-  /// (append `{mac, ip}` to add; drop the matching entry to remove), then
-  /// `edit-config` on the `lan` namespace writing the full tree back.
-  /// See `research/jadx-out/.../DetailEndDeviceInfoFragment.java:1200-1208`
-  /// and `StructStaticDhcpTableElement.java` — the only two JSON keys that
-  /// the router accepts on this table are `mac` and `ip`.
+  /// Byte-for-byte what the stock app sends (`C4126qY.m8035t`, called
+  /// from `DNSIPSetupFragment`): edit-config `replace` on `wan` carrying
+  /// only the entry's `name` and its `ipv4-dns-server` block. Filled
+  /// slots are `User-Defined` + address, empty ones `None`; automatic
+  /// mode sets all three to `Obtain from ISP`.
+  Future<void> setWanDns({
+    required List<String> servers,
+    String wanName = 'wan1',
+  }) async {
+    if (servers.length > 3) {
+      throw ArgumentError('at most three DNS servers');
+    }
+    Map<String, dynamic> slot(int i) => servers.isEmpty
+        ? {'dns-server': 'Obtain from ISP'}
+        : (i < servers.length
+            ? {'dns-server': 'User-Defined', 'dns-server-ip': servers[i]}
+            : {'dns-server': 'None'});
+    final reply = await editConfig(
+      'wan',
+      'urn:zyxel:cpe:system:zyxel-system-wan-profile',
+      {
+        'wan-settings': [
+          {
+            'name': wanName,
+            'ipv4-dns-server': {
+              'first-dns-server': slot(0),
+              'second-dns-server': slot(1),
+              'third-dns-server': slot(2),
+            },
+          }
+        ]
+      },
+      op: 'replace',
+    );
+    ZapiService._throwOnRpcError(reply);
+  }
+
+  static const String _dhcpNs =
+      'urn:zyxel:cpe:applications:zyxel-applications-dhcp-server';
+
+  /// Add, change or remove one DHCP reservation.
   ///
-  /// Our earlier attempt (`add-one-static-ip` RPC with `mac-addr`/`ipv4-addr`
-  /// /`is-static-ip`) was accepted at the transport layer but silently
-  /// discarded by the router — none of those field names are real.
-  Future<Map<String, dynamic>> setDhcpReservation({
+  /// Mirrors the stock app (`DetailEndDeviceInfoFragment` toggle handler
+  /// -> `add-static-ip` RPC): it sends the WHOLE reservation list as
+  /// `static-ip-list[] = {mac-addr, ipv4-addr, is-static-ip}`, seeded
+  /// from the `lan` static-dhcp-table. A row with `is-static-ip: false`
+  /// is how a reservation is removed. Changing the IP of a reserved
+  /// device is the same call with the new address.
+  ///
+  /// History: writing the table with edit-config `replace` on `lan` is
+  /// rejected by the router (error 4991, missing `network` key `name`),
+  /// and a replace on that tree would be dangerous anyway.
+  ///
+  /// The result is read back, because this router has accepted writes
+  /// it then ignored. Throws if the table does not show the change.
+  Future<void> setDhcpReservation({
     required String mac,
     required String ipv4,
     bool enabled = true,
   }) async {
     final normMac = mac.toLowerCase();
     final current = await fetchDhcpReservations();
-    final next = <Map<String, dynamic>>[
+    final list = <Map<String, dynamic>>[
       for (final r in current)
-        if (r.mac.toLowerCase() != normMac) {'mac': r.mac, 'ip': r.ip},
-      if (enabled) {'mac': normMac, 'ip': ipv4},
+        if (r.mac.toLowerCase() != normMac)
+          {'mac-addr': r.mac, 'ipv4-addr': r.ip, 'is-static-ip': true},
+      {'mac-addr': mac, 'ipv4-addr': ipv4, 'is-static-ip': enabled},
     ];
-    final reply = await editConfig(
-      'lan',
-      'urn:zyxel:cpe:system:zyxel-system-lan-profile',
-      {
-        'network': [
-          {
-            'opmode': {
-              'case_Router': {
-                'static-dhcp': {'static-dhcp-table': next},
-              }
-            }
-          }
-        ]
-      },
-      // 'replace' so the router treats `next` as the full new table —
-      // under the default merge, removing an element has no effect
-      // (the router keeps the rows we no longer send).
-      op: 'replace',
-    );
-    final rr = reply['rpc-reply'];
-    if (rr is Map && rr['rpc-error'] is Map) {
-      final err = rr['rpc-error'] as Map;
-      final msg = (err['error-message'] as Map?)?['text']?.toString() ??
-          err.toString();
-      throw ZapiTransportError('router error: $msg');
+    await rpcWrite('add-static-ip', _dhcpNs, input: {'static-ip-list': list});
+
+    // The table can lag the RPC by a moment, so look more than once.
+    for (var attempt = 0; ; attempt++) {
+      final after = await fetchDhcpReservations();
+      final row = after.where((r) => r.mac.toLowerCase() == normMac);
+      final applied =
+          enabled ? row.any((r) => r.ip == ipv4) : row.isEmpty;
+      if (applied) return;
+      if (attempt == 2) {
+        throw ZapiTransportError(enabled
+            ? 'the router accepted the reservation but did not store it'
+            : 'the router accepted the removal but kept the reservation');
+      }
+      await Future<void>.delayed(dhcpVerifyDelay);
     }
-    return Map<String, dynamic>.from(reply);
   }
 
   Future<PortForwardStatus> fetchPortForwards() async {

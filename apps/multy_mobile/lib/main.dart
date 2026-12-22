@@ -303,6 +303,7 @@ class _HomeShellState extends State<HomeShell> {
   String? _routerJid;
   final _routerCtrl = TextEditingController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  ZapiService? _service;
 
   @override
   void initState() {
@@ -320,11 +321,40 @@ class _HomeShellState extends State<HomeShell> {
       });
       await RouterHistoryStore.touch(saved);
     }
+    final paired = await _fetchPaired();
+    if (paired == null || !mounted) return;
+    // Routers added before names were stored still show their raw code;
+    // give them the name the cloud reports.
+    await RouterHistoryStore.applyNames({
+      for (final p in paired)
+        if (p.xmppAccount.isNotEmpty) bareJid(p.xmppAccount): p.displayName,
+    });
+    // First run with a single router on the account: there is nothing
+    // to choose, so use it straight away.
+    final usable = paired.where((p) => p.xmppAccount.isNotEmpty).toList();
+    if (saved == null && _routerJid == null && usable.length == 1 && mounted) {
+      await _switchRouter(usable.first.xmppAccount,
+          name: usable.first.displayName);
+    }
   }
 
-  Future<void> _switchRouter(String jid) async {
+  Future<List<PairedDevice>?> _fetchPaired() async {
+    final auth = ZyxelCloudAuth();
+    try {
+      return await auth.fetchPairedDevices(
+        authenticationToken: widget.session.account.authenticationToken,
+        cloudId: widget.session.account.cloudId,
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      auth.close();
+    }
+  }
+
+  Future<void> _switchRouter(String jid, {String? name}) async {
     await _saveRouterJid(jid);
-    await RouterHistoryStore.touch(jid);
+    await RouterHistoryStore.touch(jid, name: name);
     if (mounted) {
       setState(() {
         _routerJid = jid;
@@ -351,7 +381,7 @@ class _HomeShellState extends State<HomeShell> {
       auth.close();
     }
     if (!mounted) return;
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showModalBottomSheet<_PickedRouter>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -361,8 +391,8 @@ class _HomeShellState extends State<HomeShell> {
         manualCtrl: _routerCtrl,
       ),
     );
-    if (picked != null && picked.isNotEmpty) {
-      await _switchRouter(picked);
+    if (picked != null && picked.jid.isNotEmpty) {
+      await _switchRouter(picked.jid, name: picked.name);
     }
   }
 
@@ -380,16 +410,31 @@ class _HomeShellState extends State<HomeShell> {
         ),
         body: Center(
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(32),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Add your router before anything works.',
+                Icon(Icons.router_outlined,
+                    size: 56,
+                    color: Theme.of(context).colorScheme.primary),
+                const SizedBox(height: 20),
+                Text('Connect your router',
+                    style: Theme.of(context).textTheme.headlineSmall,
                     textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                FilledButton(
+                const SizedBox(height: 12),
+                Text(
+                  'You are signed in. Choose which Multy router to manage '
+                  'from the ones linked to your MyZyxel account. You can '
+                  'add more or switch between them later.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 24),
+                FilledButton.icon(
                     onPressed: _promptRouterJid,
-                    child: const Text('Add router')),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Choose router')),
               ],
             ),
           ),
@@ -397,7 +442,12 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
 
-    final service = ZapiService(session: widget.session, routerJid: jid);
+    // One service per router, kept across rebuilds so its connectivity
+    // state (which drives the offline banner) is not reset every frame.
+    if (_service == null || _service!.routerJid != jid) {
+      _service = ZapiService(session: widget.session, routerJid: jid);
+    }
+    final service = _service!;
     // Keyed by router so a switch remounts each tab: it then shows that
     // router's own cached snapshot and refetches, instead of keeping the
     // previous router's data on screen.
@@ -458,6 +508,12 @@ class _HomeShellState extends State<HomeShell> {
 
 // ───── Router picker (paired-device list from cloud) ───────────────────────
 
+class _PickedRouter {
+  const _PickedRouter(this.jid, this.name);
+  final String jid;
+  final String? name; // null when the JID was typed by hand
+}
+
 class _RouterPickerSheet extends StatelessWidget {
   const _RouterPickerSheet({
     required this.paired,
@@ -506,12 +562,13 @@ class _RouterPickerSheet extends StatelessWidget {
                     ),
                     onTap: p.xmppAccount.isEmpty
                         ? null
-                        : () => Navigator.pop(context, p.xmppAccount),
+                        : () => Navigator.pop(context,
+                            _PickedRouter(p.xmppAccount, p.displayName)),
                   ),
                 ),
               const SizedBox(height: 16),
             ],
-            Text('Or enter a JID manually',
+            Text('Or enter the router address (JID) by hand',
                 style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: 8),
             TextField(
@@ -531,9 +588,9 @@ class _RouterPickerSheet extends StatelessWidget {
                     child: const Text('Cancel')),
                 const SizedBox(width: 8),
                 FilledButton(
-                  onPressed: () =>
-                      Navigator.pop(context, manualCtrl.text.trim()),
-                  child: const Text('Use JID'),
+                  onPressed: () => Navigator.pop(
+                      context, _PickedRouter(manualCtrl.text.trim(), null)),
+                  child: const Text('Use address'),
                 ),
               ],
             ),
@@ -1992,7 +2049,9 @@ class _DhcpScreenState extends State<DhcpScreen> {
     final avail = devices
         .where((d) =>
             !reservedMacs.contains(d.mac.toLowerCase()) && d.ipv4.isNotEmpty)
-        .toList();
+        .toList()
+      // By address, numerically: as text, .100 would sort before .51.
+      ..sort((a, b) => _ipKey(a.ipv4).compareTo(_ipKey(b.ipv4)));
     if (avail.isEmpty) {
       if (!mounted) return;
       final msg = devices.isEmpty
@@ -2029,7 +2088,10 @@ class _DhcpScreenState extends State<DhcpScreen> {
                       ? AppPalette.bandEth
                       : (d.is5G ? AppPalette.band5 : AppPalette.band24),
                 ),
-                title: Text(d.displayName),
+                // The router reports '*' for devices with no hostname.
+                title: Text(d.displayName.isEmpty || d.displayName == '*'
+                    ? 'Unnamed device'
+                    : d.displayName),
                 subtitle: Text('${d.ipv4} · ${d.mac}'),
                 onTap: () => Navigator.pop(ctx, d),
               );
@@ -2039,53 +2101,133 @@ class _DhcpScreenState extends State<DhcpScreen> {
       },
     );
     if (chosen == null || !mounted) return;
-    final cs = Theme.of(context).colorScheme;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        icon: Icon(Icons.push_pin_outlined, color: cs.primary, size: 30),
-        title: Text('Reserve ${chosen.ipv4}?', textAlign: TextAlign.center),
-        content: Text(
-            '${chosen.displayName} will always get ${chosen.ipv4} from the router.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Reserve')),
-        ],
-      ),
+    final ip = await _askIp(
+      title: 'Reserve an address',
+      who: chosen.displayName,
+      initial: chosen.ipv4,
+      confirmLabel: 'Reserve',
     );
-    if (ok != true || !mounted) return;
+    if (ip == null || !mounted) return;
+    await _write(chosen.mac, ip, done: '${chosen.displayName}: $ip reserved');
+  }
+
+  static int _ipKey(String ip) {
+    var k = 0;
+    for (final part in ip.split('.')) {
+      k = k * 256 + (int.tryParse(part) ?? 0);
+    }
+    return k;
+  }
+
+  Future<void> _edit(DhcpReservation r) async {
+    final name = _nameFor(r.mac);
+    final ip = await _askIp(
+      title: 'Change reserved address',
+      who: name.isEmpty ? r.mac : name,
+      initial: r.ip,
+      confirmLabel: 'Save',
+    );
+    if (ip == null || ip == r.ip || !mounted) return;
+    await _write(r.mac, ip, done: 'Reservation changed to $ip');
+  }
+
+  Future<void> _write(String mac, String ip, {required String done}) async {
     setState(() => _loading = true);
     try {
-      await widget.service
-          .setDhcpReservation(mac: chosen.mac, ipv4: chosen.ipv4, enabled: true);
-      // Give the router a beat to persist before we read it back - the
-      // static-dhcp-table does not include the new entry if we race.
-      await Future.delayed(const Duration(milliseconds: 1500));
+      // The service reads the table back and throws if the router did
+      // not store the change, so success here means it really landed.
+      await widget.service.setDhcpReservation(mac: mac, ipv4: ip);
       if (!mounted) return;
-      final reservations = await widget.service.fetchDhcpReservations();
-      final landed =
-          reservations.any((r) => r.mac.toLowerCase() == chosen.mac.toLowerCase());
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(landed
-            ? '${chosen.displayName}: ${chosen.ipv4} reserved'
-            : 'Router accepted the request but nothing landed in the table. Tap refresh.'),
-        duration: Duration(seconds: landed ? 3 : 7),
-      ));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(done)));
       await _refresh();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("Couldn't reserve that: $e"),
-            duration: const Duration(seconds: 7),
-          ),
-        );
-        setState(() => _loading = false);
-      }
+      if (!mounted) return;
+      setState(() => _loading = false);
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text("Couldn't save the reservation"),
+          content: RouterErrorView(
+              error: e.toString(),
+              compact: true,
+              onRetry: () {
+                Navigator.pop(ctx);
+                _write(mac, ip, done: done);
+              }),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close')),
+          ],
+        ),
+      );
     }
+  }
+
+  static final _ipv4 = RegExp(
+      r'^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$');
+
+  /// Ask for the IPv4 address to reserve. Returns null on cancel.
+  Future<String?> _askIp({
+    required String title,
+    required String who,
+    required String initial,
+    required String confirmLabel,
+  }) {
+    final ctrl = TextEditingController(text: initial);
+    String? error;
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          icon: Icon(Icons.push_pin_outlined,
+              color: Theme.of(ctx).colorScheme.primary, size: 30),
+          title: Text(title, textAlign: TextAlign.center),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('$who will always get this address from the router.'),
+              const SizedBox(height: 16),
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  border: const OutlineInputBorder(),
+                  labelText: 'IP address',
+                  errorText: error,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () {
+                  final v = ctrl.text.trim();
+                  if (!_ipv4.hasMatch(v)) {
+                    setLocal(() => error = 'Enter an address like 192.168.1.20');
+                    return;
+                  }
+                  final taken = (_reservations ?? const <DhcpReservation>[])
+                      .any((r) => r.ip == v && v != initial);
+                  if (taken) {
+                    setLocal(() =>
+                        error = 'Already reserved for another device');
+                    return;
+                  }
+                  Navigator.pop(ctx, v);
+                },
+                child: Text(confirmLabel)),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _remove(DhcpReservation r) async {
@@ -2177,11 +2319,19 @@ class _DhcpScreenState extends State<DhcpScreen> {
               title: Text(r.ip, style: const TextStyle(fontWeight: FontWeight.w500)),
               subtitle: Text(
                   '${r.mac}${_nameFor(r.mac).isEmpty ? '' : ' · ${_nameFor(r.mac)}'}'),
-              trailing: IconButton(
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _remove(r),
-                tooltip: 'Remove reservation',
-              ),
+              onTap: _loading ? null : () => _edit(r),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: _loading ? null : () => _edit(r),
+                  tooltip: 'Change address',
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: _loading ? null : () => _remove(r),
+                  tooltip: 'Remove reservation',
+                ),
+              ]),
             ),
         ],
       ),

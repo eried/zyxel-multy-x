@@ -124,3 +124,41 @@ Map<String, dynamic>? applySetWifi(
   out['interface'] = list;
   return out;
 }
+
+
+/// `add-static-ip` RPC: the client sends the whole reservation list as
+/// `static-ip-list[] = {mac-addr, ipv4-addr, is-static-ip}`. Rows with
+/// `is-static-ip: false` are removals. Returns a new `lan` subtree whose
+/// static-dhcp-table holds the surviving rows as `{mac, ip}`; the input
+/// is not mutated. A malformed request returns [lan] unchanged.
+Map<String, dynamic> applyAddStaticIp(
+    Map<String, dynamic> rpc, Map<String, dynamic>? lan) {
+  final base = lan ?? const <String, dynamic>{};
+  final params = rpc['params'];
+  final call = params is Map ? params['add-static-ip'] : null;
+  final input = call is Map ? call['input'] : null;
+  final list = input is Map ? input['static-ip-list'] : null;
+  if (list is! List) return base;
+  final table = <Map<String, dynamic>>[
+    for (final e in list)
+      if (e is Map && e['is-static-ip'] == true)
+        {'mac': '${e['mac-addr']}'.toLowerCase(), 'ip': '${e['ipv4-addr']}'},
+  ];
+  Map<String, dynamic> copy(Object? m) =>
+      m is Map ? Map<String, dynamic>.from(m) : <String, dynamic>{};
+  final out = copy(base);
+  final networks = [
+    for (final n in (out['network'] as List? ?? const [])) copy(n)
+  ];
+  if (networks.isEmpty) networks.add(<String, dynamic>{'name': 'lan'});
+  final net = networks.first;
+  final opmode = copy(net['opmode']);
+  final router = copy(opmode['case_Router']);
+  final sd = copy(router['static-dhcp']);
+  sd['static-dhcp-table'] = table;
+  router['static-dhcp'] = sd;
+  opmode['case_Router'] = router;
+  net['opmode'] = opmode;
+  out['network'] = networks;
+  return out;
+}

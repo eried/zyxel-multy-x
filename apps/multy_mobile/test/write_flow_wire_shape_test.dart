@@ -28,7 +28,25 @@ class _CapturingTransport implements ZapiTransport {
   Future<void> close() async {}
 }
 
-ZapiService _mkService(_CapturingTransport t) {
+/// Replies in order; the last one repeats once the script runs out.
+class _ScriptedTransport implements ZapiTransport {
+  _ScriptedTransport(this.replies);
+  final List<Map<String, dynamic>> replies;
+  final sent = <Map<String, dynamic>>[];
+
+  @override
+  Future<Map<String, dynamic>> send(Map<String, dynamic> body) async {
+    sent.add(body);
+    return replies[sent.length <= replies.length
+        ? sent.length - 1
+        : replies.length - 1];
+  }
+
+  @override
+  Future<void> close() async {}
+}
+
+ZapiService _mkService(ZapiTransport t) {
   // transportOverride wins before any session field is read, so these
   // are purely placeholders to satisfy the ctor.
   final session = CloudSession(
@@ -53,23 +71,19 @@ ZapiService _mkService(_CapturingTransport t) {
 
 void main() {
   group('DHCP reservation writes', () {
-    test('add passes op:replace with merged list including new entry',
-        () async {
-      final t = _CapturingTransport()
-        ..reply = const {
+    // Stock app path: RPC add-static-ip carrying the WHOLE list, then a
+    // read-back of the lan table to confirm the router stored it.
+    Map<String, dynamic> lanReply(List<Map<String, String>> table) => {
           'rpc-reply': {
             'data': [
               {
                 'lan': {
                   'network': [
                     {
+                      'name': 'lan',
                       'opmode': {
                         'case_Router': {
-                          'static-dhcp': {
-                            'static-dhcp-table': [
-                              {'mac': 'aa:aa:aa:aa:aa:aa', 'ip': '192.168.212.5'}
-                            ]
-                          }
+                          'static-dhcp': {'static-dhcp-table': table}
                         }
                       }
                     }
@@ -79,65 +93,171 @@ void main() {
             ]
           }
         };
-      final svc = _mkService(t);
-      await svc.setDhcpReservation(
-          mac: 'BB:BB:BB:BB:BB:BB', ipv4: '192.168.212.6', enabled: true);
-      // first send = fetchDhcpReservations read, second = edit-config write
-      expect(t.sent, hasLength(2));
-      final write = t.sent[1]['rpc'] as Map<String, dynamic>;
-      expect(write['operation'], 'edit-config');
-      expect(write['edit-config-operation'], 'replace');
-      final cfg = (write['params'] as Map)['config'] as List;
-      final lan = cfg.first as Map<String, dynamic>;
-      expect(lan['root'], 'lan');
-      final table = (((lan['lan'] as Map)['network'] as List).first
-              as Map)['opmode']['case_Router']['static-dhcp']['static-dhcp-table']
+    const a = {'mac': 'aa:aa:aa:aa:aa:aa', 'ip': '192.168.212.5'};
+    const b = {'mac': 'bb:bb:bb:bb:bb:bb', 'ip': '192.168.212.6'};
+
+    List<dynamic> sentList(_ScriptedTransport t) {
+      final rpc = t.sent[1]['rpc'] as Map<String, dynamic>;
+      expect(rpc['operation'], 'rpc');
+      expect(rpc.containsKey('edit-config-operation'), isFalse);
+      final params = rpc['params'] as Map;
+      expect(params['root'], 'add-static-ip');
+      expect(params['xmlns'],
+          'urn:zyxel:cpe:applications:zyxel-applications-dhcp-server');
+      return (params['add-static-ip'] as Map)['input']['static-ip-list']
           as List;
-      expect(table, hasLength(2));
-      // Lowercases the MAC and preserves pre-existing entries.
-      expect(table[0], {'mac': 'aa:aa:aa:aa:aa:aa', 'ip': '192.168.212.5'});
-      expect(table[1], {'mac': 'bb:bb:bb:bb:bb:bb', 'ip': '192.168.212.6'});
+    }
+
+    setUp(() => dhcpVerifyDelay = Duration.zero);
+
+    test('add sends every existing row plus the new one', () async {
+      final t = _ScriptedTransport([
+        lanReply([a]),
+        const {'rpc-reply': {'status': 'SUCCESS'}},
+        lanReply([a, b]),
+      ]);
+      await _mkService(t).setDhcpReservation(
+          mac: 'BB:BB:BB:BB:BB:BB', ipv4: '192.168.212.6');
+      expect(t.sent, hasLength(3));
+      expect(sentList(t), [
+        {
+          'mac-addr': 'aa:aa:aa:aa:aa:aa',
+          'ipv4-addr': '192.168.212.5',
+          'is-static-ip': true
+        },
+        {
+          'mac-addr': 'BB:BB:BB:BB:BB:BB',
+          'ipv4-addr': '192.168.212.6',
+          'is-static-ip': true
+        },
+      ]);
     });
 
-    test('remove passes op:replace with target entry filtered out',
+    test('changing the IP replaces the row instead of adding a second',
         () async {
-      final t = _CapturingTransport()
-        ..reply = const {
-          'rpc-reply': {
-            'data': [
-              {
-                'lan': {
-                  'network': [
-                    {
-                      'opmode': {
-                        'case_Router': {
-                          'static-dhcp': {
-                            'static-dhcp-table': [
-                              {'mac': 'aa:aa:aa:aa:aa:aa', 'ip': '192.168.212.5'},
-                              {'mac': 'bb:bb:bb:bb:bb:bb', 'ip': '192.168.212.6'},
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        };
-      final svc = _mkService(t);
-      await svc.setDhcpReservation(
+      const b2 = {'mac': 'bb:bb:bb:bb:bb:bb', 'ip': '192.168.212.99'};
+      final t = _ScriptedTransport([
+        lanReply([a, b]),
+        const {'rpc-reply': {'status': 'SUCCESS'}},
+        lanReply([a, b2]),
+      ]);
+      await _mkService(t).setDhcpReservation(
+          mac: 'bb:bb:bb:bb:bb:bb', ipv4: '192.168.212.99');
+      final list = sentList(t);
+      expect(list, hasLength(2));
+      expect(list[1]['ipv4-addr'], '192.168.212.99');
+    });
+
+    test('remove keeps the row but marks is-static-ip false', () async {
+      final t = _ScriptedTransport([
+        lanReply([a, b]),
+        const {'rpc-reply': {'status': 'SUCCESS'}},
+        lanReply([a]),
+      ]);
+      await _mkService(t).setDhcpReservation(
           mac: 'BB:BB:BB:BB:BB:BB', ipv4: '192.168.212.6', enabled: false);
-      final write = t.sent[1]['rpc'] as Map<String, dynamic>;
-      expect(write['edit-config-operation'], 'replace',
-          reason: 'default merge keeps removed entries → delete must use replace');
-      final table = ((((write['params'] as Map)['config'] as List).first
-                  as Map)['lan']['network'] as List)
-          .first['opmode']['case_Router']['static-dhcp']['static-dhcp-table']
-          as List;
-      expect(table, hasLength(1));
-      expect(table.first, {'mac': 'aa:aa:aa:aa:aa:aa', 'ip': '192.168.212.5'});
+      final list = sentList(t);
+      expect(list, hasLength(2));
+      expect(list[0]['is-static-ip'], true);
+      expect(list[1]['is-static-ip'], false);
+    });
+
+    test('throws when the router accepts the write but does not store it',
+        () async {
+      final t = _ScriptedTransport([
+        lanReply([a]),
+        const {'rpc-reply': {'status': 'SUCCESS'}},
+        lanReply([a]),
+      ]);
+      await expectLater(
+          _mkService(t).setDhcpReservation(
+              mac: 'bb:bb:bb:bb:bb:bb', ipv4: '192.168.212.6'),
+          throwsA(isA<ZapiTransportError>()));
+    });
+
+    test('a router error on the write surfaces with its code', () async {
+      final t = _ScriptedTransport([
+        lanReply([a]),
+        const {
+          'rpc-reply': {
+            'rpc-error': {
+              'error-message': {'text': '4991'}
+            }
+          }
+        },
+      ]);
+      await expectLater(
+          _mkService(t).setDhcpReservation(
+              mac: 'bb:bb:bb:bb:bb:bb', ipv4: '192.168.212.6'),
+          throwsA(predicate((e) => e.toString().contains('4991'))));
+    });
+  });
+
+  test('firmware is read with get-config, not as an RPC', () async {
+    final t = _ScriptedTransport([
+      const {
+        'rpc-reply': {
+          'data': [
+            {
+              'system-devices-state': {'firmware-version': 'V2.20(ABKJ.8)C0'}
+            }
+          ]
+        }
+      }
+    ]);
+    final r = await _mkService(t).probeFirmware();
+    expect(r?['firmware-version'], 'V2.20(ABKJ.8)C0');
+    final rpc = t.sent.single['rpc'] as Map;
+    expect(rpc['operation'], 'get-config');
+    expect(((rpc['params'] as Map)['filter'] as List).first['root'],
+        'system-devices-state');
+  });
+
+  group('WAN DNS write', () {
+    Map<String, dynamic> wanEntry(_ScriptedTransport t) {
+      final rpc = t.sent.single['rpc'] as Map<String, dynamic>;
+      expect(rpc['operation'], 'edit-config');
+      expect(rpc['edit-config-operation'], 'replace');
+      final cfg = ((rpc['params'] as Map)['config'] as List).single as Map;
+      expect(cfg['root'], 'wan');
+      expect(cfg['xmlns'], 'urn:zyxel:cpe:system:zyxel-system-wan-profile');
+      return ((cfg['wan'] as Map)['wan-settings'] as List).single
+          as Map<String, dynamic>;
+    }
+
+    test('custom servers: filled slots User-Defined, the rest None',
+        () async {
+      final t = _ScriptedTransport([
+        const {'rpc-reply': {'status': 'SUCCESS'}}
+      ]);
+      await _mkService(t).setWanDns(servers: ['1.1.1.1', '8.8.8.8']);
+      final e = wanEntry(t);
+      // Only the key and the DNS block: nothing else of the WAN config
+      // may ride along on a replace.
+      expect(e.keys.toSet(), {'name', 'ipv4-dns-server'});
+      expect(e['name'], 'wan1');
+      expect(e['ipv4-dns-server'], {
+        'first-dns-server': {
+          'dns-server': 'User-Defined',
+          'dns-server-ip': '1.1.1.1'
+        },
+        'second-dns-server': {
+          'dns-server': 'User-Defined',
+          'dns-server-ip': '8.8.8.8'
+        },
+        'third-dns-server': {'dns-server': 'None'},
+      });
+    });
+
+    test('no servers means Obtain from ISP on all three', () async {
+      final t = _ScriptedTransport([
+        const {'rpc-reply': {'status': 'SUCCESS'}}
+      ]);
+      await _mkService(t).setWanDns(servers: const []);
+      final dns = wanEntry(t)['ipv4-dns-server'] as Map;
+      for (final v in dns.values) {
+        expect(v, {'dns-server': 'Obtain from ISP'});
+      }
     });
   });
 
