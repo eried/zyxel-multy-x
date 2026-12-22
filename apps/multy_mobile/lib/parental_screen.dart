@@ -289,11 +289,10 @@ class _ParentalControlScreenState extends State<ParentalControlScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 60),
               child: Center(
-                child: FilledButton.icon(
-                  onPressed: _loading ? null : _addRule,
-                  icon: const Icon(Icons.block),
-                  label: const Text('Block a device'),
-                ),
+                child: Text('No devices blocked',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color:
+                            Theme.of(context).colorScheme.onSurfaceVariant)),
               ),
             ),
           for (final r in rules)

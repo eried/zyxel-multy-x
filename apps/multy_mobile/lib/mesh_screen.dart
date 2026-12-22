@@ -1662,15 +1662,6 @@ class _MeshPainter extends CustomPainter {
       Paint()..color = n.accent,
     );
 
-    // Online LED for named clients only.
-    if (n.anchored) {
-      canvas.drawCircle(
-        pos + Offset(-r * 0.75, -r * 0.75),
-        r * 0.2,
-        Paint()..color = const Color(0xFFF59E0B),
-      );
-    }
-
     // Backhaul marker: small chain-link icon at the upper-left, tinted
     // by backhaul quality (green/amber/rose). Clients on the main unit
     // skip this mark.

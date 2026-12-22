@@ -946,7 +946,10 @@ class _SiteScreenState extends State<SiteScreen> {
 
   Widget _routerCard(BuildContext ctx, SystemState s) {
     return Card(
-      child: Padding(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _showRouterDetails(s),
+        child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -976,6 +979,7 @@ class _SiteScreenState extends State<SiteScreen> {
             ]),
           ],
         ),
+        ),
       ),
     );
   }
@@ -983,7 +987,10 @@ class _SiteScreenState extends State<SiteScreen> {
   Widget _wifiCard(BuildContext ctx, List<WifiNetwork> nets) {
     final visible = nets.where((n) => !n.isBackhaul).toList();
     return Card(
-      child: Padding(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _goTab(3),
+        child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -991,8 +998,11 @@ class _SiteScreenState extends State<SiteScreen> {
             Row(children: [
               const Icon(Icons.wifi),
               const SizedBox(width: 12),
-              Text('WiFi (${visible.length})',
-                  style: Theme.of(ctx).textTheme.titleLarge),
+              Expanded(
+                child: Text('WiFi (${visible.length})',
+                    style: Theme.of(ctx).textTheme.titleLarge),
+              ),
+              const Icon(Icons.chevron_right),
             ]),
             const SizedBox(height: 8),
             for (final n in visible)
@@ -1025,13 +1035,17 @@ class _SiteScreenState extends State<SiteScreen> {
               ),
           ],
         ),
+        ),
       ),
     );
   }
 
   Widget _meshCard(BuildContext ctx, List<MeshNode> ext) {
     return Card(
-      child: Padding(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _showMeshDetails(ext),
+        child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1039,7 +1053,11 @@ class _SiteScreenState extends State<SiteScreen> {
             Row(children: [
               const Icon(Icons.hub),
               const SizedBox(width: 12),
-              Text('Mesh (${ext.length})', style: Theme.of(ctx).textTheme.titleLarge),
+              Expanded(
+                child: Text('Mesh (${ext.length})',
+                    style: Theme.of(ctx).textTheme.titleLarge),
+              ),
+              const Icon(Icons.chevron_right),
             ]),
             const SizedBox(height: 8),
             for (final e in ext)
@@ -1053,6 +1071,7 @@ class _SiteScreenState extends State<SiteScreen> {
               ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -1064,10 +1083,127 @@ class _SiteScreenState extends State<SiteScreen> {
         title: const Text('Connected devices'),
         subtitle: Text('$_onlineDevices online · $_totalDevices total'),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => (context.findAncestorStateOfType<_HomeShellState>()!)
-            .setState(() {
-          (context.findAncestorStateOfType<_HomeShellState>()!)._tab = 1;
-        }),
+        onTap: () => _goTab(2),
+      ),
+    );
+  }
+
+  /// Switch the bottom tab: 1 Mesh, 2 Devices, 3 WiFi.
+  void _goTab(int i) {
+    final shell = context.findAncestorStateOfType<_HomeShellState>();
+    // ignore: invalid_use_of_protected_member
+    shell?.setState(() => shell._tab = i);
+  }
+
+  Widget _detailRow(BuildContext ctx, String k, String v, {bool copy = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(children: [
+        SizedBox(
+            width: 92,
+            child: Text(k,
+                style: TextStyle(
+                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                    fontSize: 13))),
+        Expanded(child: Text(v.isEmpty ? '-' : v)),
+        if (copy && v.isNotEmpty)
+          IconButton(
+            tooltip: 'Copy $k',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.copy, size: 16),
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: v));
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text('$k copied')));
+            },
+          ),
+      ]),
+    );
+  }
+
+  void _showRouterDetails(SystemState s) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(s.model),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          _detailRow(ctx, 'Serial', s.serial, copy: true),
+          _detailRow(ctx, 'Firmware', s.firmware, copy: true),
+          _detailRow(ctx, 'Uptime', s.uptimeHuman),
+          _detailRow(ctx, 'Router time', s.datetime),
+          _detailRow(ctx, 'CPU', '${s.cpuPercent}%'),
+          _detailRow(ctx, 'Memory', '${s.memPercent}%'),
+        ]),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => ManageScreen(service: widget.service)));
+            },
+            child: const Text('All settings'),
+          ),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+        ],
+      ),
+    );
+  }
+
+  void _showMeshDetails(List<MeshNode> ext) {
+    final backhaul = (_wifiNetworks ?? const <WifiNetwork>[])
+        .where((n) => n.isBackhaul)
+        .toList();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Mesh'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _detailRow(ctx, 'Main unit', _state?.model ?? ''),
+            for (final e in ext)
+              _detailRow(
+                  ctx,
+                  'Extender',
+                  e.backhaulRssi == null
+                      ? e.model
+                      : '${e.model} · link ${e.backhaulRssi}%'),
+            if (ext.isEmpty) _detailRow(ctx, 'Extenders', 'None'),
+            if (backhaul.isNotEmpty) ...[
+              const Divider(height: 20),
+              Text('Link between units',
+                  style: Theme.of(ctx).textTheme.titleSmall),
+              const SizedBox(height: 4),
+              for (final n in backhaul) ...[
+                _detailRow(ctx, 'Network', n.ssid),
+                _detailRow(ctx, 'Bands', n.bands.join(' + ')),
+                _detailRow(ctx, 'Security', n.security),
+              ],
+              const SizedBox(height: 6),
+              Text(
+                'The units use this hidden network to talk to each other. '
+                'The router manages it, so there is nothing to set.',
+                style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _goTab(1);
+            },
+            child: const Text('Show map'),
+          ),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+        ],
       ),
     );
   }
@@ -1501,13 +1637,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
               ),
           ]),
         );
-    showModalBottomSheet<void>(
+    showDialog<void>(
       context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+          padding: const EdgeInsets.fromLTRB(8, 20, 8, 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1628,6 +1763,15 @@ class _DevicesScreenState extends State<DevicesScreen> {
                   Navigator.pop(ctx);
                   _toggle(d.mac);
                 },
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Close')),
+                ),
               ),
             ],
           ),
@@ -1902,7 +2046,6 @@ class _WifiScreenState extends State<WifiScreen> {
   bool _loading = false;
   String? _error;
   List<WifiNetwork>? _networks;
-  bool _showBackhaul = false;
   DateTime? _fetchedAt;
   bool _fromCache = false;
   String get _cacheKey => 'wifi:${widget.service.routerJid}';
@@ -2012,20 +2155,6 @@ class _WifiScreenState extends State<WifiScreen> {
           if (_networks != null) ...[
             for (final n in _networks!.where((e) => !e.isBackhaul))
               _wifiCard(context, n),
-            if (_networks!.any((e) => e.isBackhaul))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: TextButton.icon(
-                  onPressed: () => setState(() => _showBackhaul = !_showBackhaul),
-                  icon: Icon(_showBackhaul ? Icons.expand_less : Icons.expand_more),
-                  label: Text(_showBackhaul
-                      ? 'Hide mesh backhaul'
-                      : 'Show mesh backhaul (advanced)'),
-                ),
-              ),
-            if (_showBackhaul)
-              for (final n in _networks!.where((e) => e.isBackhaul))
-                _wifiCard(context, n),
           ],
         ],
       ),
@@ -2036,7 +2165,7 @@ class _WifiScreenState extends State<WifiScreen> {
   Widget _wifiCard(BuildContext ctx, WifiNetwork n) {
     return Card(
       child: InkWell(
-        onTap: n.isBackhaul ? null : () => _edit(n),
+        onTap: () => _edit(n),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -2055,9 +2184,8 @@ class _WifiScreenState extends State<WifiScreen> {
                       overflow: TextOverflow.ellipsis),
                 ),
                 if (n.isGuest) const Chip(label: Text('guest')),
-                if (n.isBackhaul) const Chip(label: Text('mesh')),
-                if (!n.isBackhaul) const SizedBox(width: 8),
-                if (!n.isBackhaul) const Icon(Icons.edit, size: 18),
+                const SizedBox(width: 8),
+                const Icon(Icons.edit, size: 18),
               ]),
               const SizedBox(height: 8),
               _kv('Bands', n.bands.join(' + ')),

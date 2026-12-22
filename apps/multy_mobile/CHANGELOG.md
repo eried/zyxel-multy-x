@@ -7,6 +7,8 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 ## Unreleased
 
 ### Fixed
+- **"Connected devices" on the Site tab** opened the Mesh tab. It now
+  opens Devices.
 - **Tapping the Firewall row** showed raw router data. It now works
   the switch, and explains why when the router did not answer.
 - **Mesh arrangement lost with the cache off.** Where you placed
@@ -72,6 +74,18 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 
 - **All settings rows no longer time out while waiting their turn.**
   The per-row budget now covers time spent in the request queue.
+
+### Changed
+- **Device details open as a dialog** on the Devices tab instead of a
+  sliding sheet. The mesh map keeps its sheet.
+- **Every card on the Site tab does something.** The router card
+  opens its details (serial, firmware, uptime, router time), WiFi
+  opens the WiFi tab, Mesh opens the units and the link between them.
+- **Mesh backhaul network moved** from the WiFi tab to the Mesh
+  details, since it has no settings.
+- **One "Block a device" button** on Parental control.
+- **No dot on devices you moved** on the mesh map. It looked like a
+  selection but did nothing.
 
 ### Added
 - **Tap a device for details and actions.** The Devices list opens a
