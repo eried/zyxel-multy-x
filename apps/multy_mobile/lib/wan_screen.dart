@@ -97,6 +97,9 @@ class WanScreen extends StatefulWidget {
 class _WanScreenState extends State<WanScreen> {
   late Map<String, dynamic> _raw = widget.initial;
   bool _busy = false;
+
+  /// True while a DNS change is being applied and confirmed.
+  bool _saving = false;
   String? _error;
 
   Future<void> _reload() async {
@@ -127,6 +130,7 @@ class _WanScreenState extends State<WanScreen> {
         : !w.dnsFromIsp && w.dns.join(',') == want.join(',');
     setState(() {
       _busy = true;
+      _saving = true;
       _error = null;
     });
     try {
@@ -136,6 +140,7 @@ class _WanScreenState extends State<WanScreen> {
       if (e.toString().contains('router error')) {
         setState(() {
           _busy = false;
+          _saving = false;
           _error = e.toString();
         });
         return;
@@ -164,7 +169,10 @@ class _WanScreenState extends State<WanScreen> {
       }
     }
     if (!mounted) return;
-    setState(() => _busy = false);
+    setState(() {
+      _busy = false;
+      _saving = false;
+    });
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(confirmed
             ? 'DNS servers saved'
@@ -189,6 +197,14 @@ class _WanScreenState extends State<WanScreen> {
         padding: const EdgeInsets.all(12),
         children: [
           if (_busy) const LinearProgressIndicator(),
+          if (_saving)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+              child: Text(
+                  'Saving. The router restarts its internet connection '
+                  'to apply this, so it can take about a minute.',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+            ),
           if (_error != null)
             Card(
               child: Padding(
