@@ -8,6 +8,13 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 
 ### Fixed
 - **Release builds could not reach the network.** The main Android
+- **LED switch never worked.** The router refused it (error 2586)
+  because the request lacked the unit's MAC and spelled the value
+  `ON`/`OFF` instead of `On`/`Off`. Each mesh unit now has its own
+  switch showing the state the router reports.
+- **Port forwarding list after a change.** The router applies an add
+  or delete at once but its list can lag by up to a minute. The app
+  now says so and keeps re-reading until the list catches up.
   manifest had no `INTERNET` permission (Flutter only adds it to debug
   builds), so sign-in failed with "Failed host lookup".
 - **Expired sign-in is renewed automatically.** An expired access token

@@ -2341,6 +2341,9 @@ class _DhcpScreenState extends State<DhcpScreen> {
 
 // ───── Port forwarding ──────────────────────────────────────────────────────
 
+/// Gap between quiet re-reads of the rule list after a change.
+Duration portForwardSettleDelay = const Duration(seconds: 6);
+
 class PortForwardScreen extends StatefulWidget {
   const PortForwardScreen({super.key, required this.service});
   final ZapiService service;
@@ -2375,10 +2378,44 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     }
   }
 
+  // The router applies an add or delete at once, but its rule list can
+  // lag by up to a minute (measured on a WSQ50). Say so, and keep
+  // re-reading quietly until the list has the expected number of rules.
+  int _settleRun = 0;
+
+  void _afterChange(String done, int expectedCount) {
+    if (!mounted) return;
+    final listed = _status?.rules.length == expectedCount;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(listed
+            ? done
+            : '$done. The router is still updating its list, it will '
+                'refresh here in a moment.')));
+    if (!listed) _settle(expectedCount);
+  }
+
+  Future<void> _settle(int expectedCount) async {
+    final run = ++_settleRun;
+    for (var i = 0; i < 12; i++) {
+      await Future<void>.delayed(portForwardSettleDelay);
+      if (!mounted || run != _settleRun) return;
+      try {
+        final s = await widget.service.fetchPortForwards();
+        if (!mounted || run != _settleRun) return;
+        setState(() => _status = s);
+        if (s.rules.length == expectedCount) return;
+      } catch (_) {
+        // A failed quiet re-read is not worth an error; the next one
+        // or a manual refresh will do.
+      }
+    }
+  }
+
   Future<void> _add() async {
     final rule = await Navigator.of(context).push<_NewPortForward>(
         MaterialPageRoute(builder: (_) => const EditPortForwardScreen()));
     if (rule == null || !mounted) return;
+    final before = _status?.rules.length ?? 0;
     setState(() => _loading = true);
     try {
       await widget.service.addPortForward(
@@ -2389,9 +2426,8 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
         localIp: rule.localIp,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Added "${rule.service}"')));
       await _refresh();
+      _afterChange('Added "${rule.service}"', before + 1);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -2434,13 +2470,13 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
       ),
     );
     if (!ok || !mounted) return;
+    final before = _status?.rules.length ?? 0;
     setState(() => _loading = true);
     try {
       await widget.service.removePortForward(r.index);
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Removed "${r.service}"')));
       await _refresh();
+      _afterChange('Removed "${r.service}"', before - 1);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
