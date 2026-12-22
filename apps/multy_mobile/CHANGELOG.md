@@ -43,6 +43,11 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   Installing firmware stays out of the app.
 - **UPnP switch** in All settings, showing whether UPnP is on and
   letting you turn it on or off (asks first).
+- **AiShield security sheet.** The row that used to say "Parental
+  control: Available" and open raw JSON now names the service, shows
+  whether its licence has expired, and lists each feature's state.
+- **Reasons for unavailable rows.** A greyed-out row in All settings
+  says why in one line and opens the router's full answer on tap.
 - **Router names.** Routers show the cloud name (for example
   WSQ50-A3F8) instead of the raw JID, and a single router on the
   account is selected automatically after sign-in.

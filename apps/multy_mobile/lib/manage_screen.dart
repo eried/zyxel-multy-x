@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'local_cache.dart';
 import 'ui_tokens.dart';
 import 'firmware_screen.dart';
+import 'security_info.dart';
 import 'wan_screen.dart';
 import 'zapi_service.dart';
 
@@ -108,10 +109,8 @@ class _ManageScreenState extends State<ManageScreen> {
             _ProbeResult(ok: r != null, body: r, error: null));
       } catch (err) {
         if (!mounted) return;
-        final msg = err.toString();
-        final short = msg.length > 90 ? '${msg.substring(0, 90)}…' : msg;
         setState(() => _results[e.key] =
-            _ProbeResult(ok: false, body: null, error: short));
+            _ProbeResult(ok: false, body: null, error: err.toString()));
       }
     }
     if (mounted) setState(() => _loading = false);
@@ -138,14 +137,11 @@ class _ManageScreenState extends State<ManageScreen> {
           children: [
             _firewallTile(),
             _tile('qos', Icons.network_check, 'Traffic / QoS',
-                _resultSubtitle(_results['qos'],
-                    ok: 'Configured', missing: 'Not exposed')),
-            _tile('parental', Icons.family_restroom, 'Parental control',
-                _resultSubtitle(_results['parental'],
-                    ok: 'Available', missing: 'Not exposed')),
+                _resultSubtitle(_results['qos'], ok: 'Configured')),
+            _tile('parental', Icons.verified_user_outlined,
+                'AiShield security', _securitySubtitle(_results['parental'])),
             _tile('ddns', Icons.public, 'Dynamic DNS',
-                _resultSubtitle(_results['ddns'],
-                    ok: 'Configured', missing: 'Not configured')),
+                _resultSubtitle(_results['ddns'], ok: 'Configured')),
             _tile('wan', Icons.cable, 'Internet (WAN)',
                 _wanSubtitle(_results['wan'])),
             _upnpTile(),
@@ -194,7 +190,8 @@ class _ManageScreenState extends State<ManageScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
               child: Text(
-                'Tap an available row to see raw config.',
+                'A row with a blocked icon is something this router did not '
+                'answer for. Tap it to see why.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -510,24 +507,34 @@ class _ManageScreenState extends State<ManageScreen> {
             : (enabled
                 ? const Icon(Icons.chevron_right)
                 : Icon(Icons.block, color: cs.onSurfaceVariant, size: 20)),
-        onTap: !enabled
+        onTap: r == null
             ? null
-            : (key == 'wan'
+            : !enabled
+                ? () => _showWhy(title, r.error)
+                : (key == 'parental' &&
+                        SecurityInfo.fromJson(r.body!) != null)
+                    ? () => showModalBottomSheet<void>(
+                        context: context,
+                        showDragHandle: true,
+                        isScrollControlled: true,
+                        builder: (_) => SecuritySheet(
+                            info: SecurityInfo.fromJson(r.body!)!))
+                    : (key == 'wan'
                 ? () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => WanScreen(
-                        service: widget.service, initial: r!.body!)))
+                        service: widget.service, initial: r.body!)))
                 : key == 'firmware'
                     ? () => Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => FirmwareScreen(
-                            service: widget.service, initial: r!.body!)))
-                    : () => _showRaw(title, r!.body!)),
+                            service: widget.service, initial: r.body!)))
+                    : () => _showRaw(title, r.body!)),
       ),
     );
   }
 
   String _firewallSubtitle(_ProbeResult? r) {
     if (r == null) return 'Checking…';
-    if (!r.ok) return r.error ?? 'Not exposed';
+    if (!r.ok) return unavailableReason(r.error);
     final b = r.body!;
     final status = b['enable-firewall'] ?? b['firewall']?['enable-firewall'];
     if (status == true) return 'Enabled';
@@ -537,13 +544,13 @@ class _ManageScreenState extends State<ManageScreen> {
 
   String _wanSubtitle(_ProbeResult? r) {
     if (r == null) return 'Checking…';
-    if (!r.ok) return r.error ?? 'Not exposed';
+    if (!r.ok) return unavailableReason(r.error);
     return WanInfo.fromJson(r.body!)?.summary ?? 'No WAN settings reported';
   }
 
   String _firmwareSubtitle(_ProbeResult? r) {
     if (r == null) return 'Checking…';
-    if (!r.ok) return r.error ?? 'Not exposed';
+    if (!r.ok) return unavailableReason(r.error);
     final b = r.body!;
     // system-devices-state returns the controller version at the top
     // level; each extender's version is in device[].firmware-version.
@@ -558,11 +565,44 @@ class _ManageScreenState extends State<ManageScreen> {
     return count > 0 ? '$count device${count == 1 ? '' : 's'}' : 'Available';
   }
 
-  String _resultSubtitle(_ProbeResult? r,
-      {required String ok, required String missing}) {
+  String _resultSubtitle(_ProbeResult? r, {required String ok}) {
     if (r == null) return 'Checking…';
-    if (!r.ok) return r.error == null ? missing : (r.error!.length > 60 ? missing : r.error!);
+    if (!r.ok) return unavailableReason(r.error);
     return ok;
+  }
+
+  String _securitySubtitle(_ProbeResult? r) {
+    if (r == null) return 'Checking…';
+    if (!r.ok) return unavailableReason(r.error);
+    return SecurityInfo.fromJson(r.body!)?.summary ?? 'Available';
+  }
+
+  void _showWhy(String title, String? error) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(unavailableReason(error)),
+              if (error != null) ...[
+                const SizedBox(height: 12),
+                SelectableText(error,
+                    style: const TextStyle(
+                        fontFamily: 'monospace', fontSize: 11)),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+        ],
+      ),
+    );
   }
 
   void _showRaw(String title, Map<String, dynamic> body) {
@@ -596,6 +636,19 @@ class _ManageScreenState extends State<ManageScreen> {
       ),
     );
   }
+}
+
+/// One short line for a settings row the router did not answer for.
+String unavailableReason(String? error) {
+  if (error == null) return 'Not offered by this router';
+  if (error.contains('TimeoutException')) return 'No reply from the router';
+  final code = RegExp(r'router error (\d+)').firstMatch(error)?.group(1);
+  if (code != null) return 'Not offered by this router (error $code)';
+  if (error.contains('empty data')) return 'Not set up on this router';
+  if (error.contains('not-authorized') || error.contains('SASL')) {
+    return 'Sign-in to the relay failed, pull to retry';
+  }
+  return 'Could not read it, tap for details';
 }
 
 class _ProbeResult {

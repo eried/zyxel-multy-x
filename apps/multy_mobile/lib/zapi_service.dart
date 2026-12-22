@@ -285,7 +285,8 @@ class ZapiService {
     if (rr is! Map) throw ZapiTransportError('no rpc-reply: $reply');
     final err = rr['rpc-error'];
     if (err is Map) {
-      _forgetAccount();
+      // The router answered, so the stream and its sign-in are fine:
+      // keep them for the next request.
       final code = (err['error-message'] as Map?)?['text']?.toString() ?? '?';
       throw ZapiTransportError('router error $code: $err');
     }
