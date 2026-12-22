@@ -840,7 +840,6 @@ class _MeshWorldState extends State<_MeshWorld>
       );
       nodes.add(n);
       extNodes.add(n);
-      addRings(n.id);
     }
 
     // Group clients by the mesh node they are attached to. al-mac on
@@ -857,8 +856,11 @@ class _MeshWorldState extends State<_MeshWorld>
       }
     }
 
+    final ringed = <String>{router.id};
     for (final d in widget.devices) {
       final centerNode = extendersByMac[norm(d.alMac)] ?? router;
+      // Rings only around units that have clients to read against them.
+      if (ringed.add(centerNode.id)) addRings(centerNode.id);
       final isRouter = identical(centerNode, router);
       // Direction: fixed per device (hash of its MAC). Router clients
       // may sit anywhere around it; an extender's clients keep to the
@@ -1487,7 +1489,7 @@ class _MeshPainter extends CustomPainter {
     final primaryStyle = TextStyle(
       color: (strong ? palette.labelStrong : palette.label)
           .withValues(alpha: fade),
-      fontSize: 10.5 * zoom.clamp(0.9, 1.4),
+      fontSize: 10.5 * zoom.clamp(0.8, 1.4),
       fontWeight: strong ? FontWeight.w700 : FontWeight.w600,
       height: 1.1,
     );
@@ -1509,7 +1511,9 @@ class _MeshPainter extends CustomPainter {
     )..layout(maxWidth: maxCaptionW);
 
     TextPainter? secondaryTp;
-    if (secondary.isNotEmpty) {
+    // Zoomed out (the fit view) there is no room for a second line per
+    // client, so only mesh units keep theirs.
+    if (secondary.isNotEmpty && (strong || zoom >= 0.8)) {
       secondaryTp = TextPainter(
         text: TextSpan(text: secondary, style: secondaryStyle),
         textDirection: TextDirection.ltr,
