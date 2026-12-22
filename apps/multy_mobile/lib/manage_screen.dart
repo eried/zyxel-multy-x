@@ -265,7 +265,10 @@ class _ManageScreenState extends State<ManageScreen> {
         leading: Icon(Icons.security,
             color: enabled ? cs.primary : AppPalette.offline),
         title: const Text('Firewall'),
-        subtitle: Text(_firewallSubtitle(r),
+        subtitle: Text(
+            _firewallBusy
+                ? 'Applying, this can take half a minute'
+                : _firewallSubtitle(r),
             style: TextStyle(
                 color: enabled ? null : cs.onSurfaceVariant, fontSize: 12)),
         trailing: r == null

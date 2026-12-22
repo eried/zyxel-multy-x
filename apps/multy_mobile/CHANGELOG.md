@@ -37,6 +37,8 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   waits for the unit to report the new state.
 - **UPnP row.** Tapping anywhere on the row works the switch, and it
   says "Applying" during the 15 to 20 seconds the router takes.
+- **Firewall switch** says "Applying, this can take half a minute"
+  while the router works (it takes about 27 seconds to answer).
 - **DHCP reservations** show every MAC address in the same style, and
   the remove dialog names the device.
 - **DNS save is now a merge.** It was sent as a `replace` of the WAN

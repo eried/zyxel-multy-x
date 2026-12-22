@@ -41,6 +41,7 @@ Write down the starting state so you can prove it was restored:
 - DHCP reservations:
 - DNS servers:
 - UPnP:
+- Firewall:
 - LEDs per unit:
 
 ## Tests
@@ -62,6 +63,7 @@ Expected timings are from firmware V2.20(ABKJ.8)C0.
 | 11 | UPnP off and on | Use the switch, confirm the dialog | Refresh shows Off, then On (about 20 s each) |
 | 12 | LEDs per unit | Off and on, for the main unit and each extender | Row shows "Applying", then the new state, no refresh needed |
 | 13 | DNS secondary | Change only Server 2, then restore | "DNS servers saved" in about a minute; other internet settings unchanged; names still resolve |
+| 14 | Firewall on and off | Use the switch, confirm the dialog, restore the starting state | Row shows "Applying", then the new state after about half a minute; internet still works |
 
 Things worth knowing while you watch:
 
@@ -93,6 +95,7 @@ Tester:
 | 11 | | |
 | 12 | | |
 | 13 | | |
+| 14 | | |
 
 Restored to the starting state (yes / no, and what differs):
 
