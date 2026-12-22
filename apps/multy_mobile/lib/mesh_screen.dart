@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 import 'error_view.dart';
 import 'local_cache.dart';
 import 'mac_vendor.dart';
+import 'main.dart' show PortForwardScreen;
 import 'signal_quality.dart';
 import 'ui_tokens.dart';
 import 'zapi_service.dart';
@@ -330,6 +331,7 @@ class _MeshScreenState extends State<MeshScreen> {
                       onPointerMove: (_) => _pokeLegend(),
                       child: _MeshWorld(
                         key: _worldKey,
+                        layoutKey: 'meshlayout:${widget.service.routerJid}',
                         system: _system!,
                         extenders: _extenders ?? const [],
                         devices: _filteredDevices(),
@@ -537,6 +539,21 @@ class _MeshScreenState extends State<MeshScreen> {
               _kv('Band',
                   n.wired ? 'Ethernet' : (n.is5G ? '5 GHz' : '2.4 GHz')),
               if (n.rssi != null) _kv('Signal', '${n.rssi}%'),
+              if (n.ip.isNotEmpty) ...[
+                const Divider(height: 20),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.swap_horiz),
+                  title: const Text('Open a port to this device'),
+                  subtitle: Text('New port forward to ${n.ip}'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => PortForwardScreen(
+                            service: widget.service, newRuleForIp: n.ip)));
+                  },
+                ),
+              ],
             ],
           ],
         ),
@@ -695,11 +712,14 @@ class _Ring {
 class _MeshWorld extends StatefulWidget {
   const _MeshWorld({
     super.key,
+    required this.layoutKey,
     required this.system,
     required this.extenders,
     required this.devices,
     required this.onTapNode,
   });
+  /// Where this router's hand-made arrangement is remembered.
+  final String layoutKey;
   final SystemState system;
   final List<MeshNode> extenders;
   final List<ConnectedDevice> devices;
@@ -732,6 +752,87 @@ class _MeshWorldState extends State<_MeshWorld>
     super.initState();
     _nodes = [];
     _ticker = createTicker(_onTick)..start();
+    _loadLayout();
+  }
+
+  // ───── Remembered arrangement ────────────────────────────────────────
+  //
+  // node id -> [angle, distance] from its uplink for a node the user
+  // placed; 'router' -> [dx, dy] from the middle of the canvas. Devices
+  // that are filtered out or offline keep their entry for when they
+  // come back.
+  final Map<String, List<double>> _saved = {};
+
+  Future<void> _loadLayout() async {
+    final entry = await LocalCache.load(widget.layoutKey);
+    if (!mounted || entry == null || entry.data is! Map) return;
+    (entry.data as Map).forEach((k, v) {
+      if (v is List && v.length == 2 && v.every((e) => e is num)) {
+        _saved['$k'] = [for (final e in v) (e as num).toDouble()];
+      }
+    });
+    if (_saved.isEmpty) return;
+    setState(() => _applySaved(_nodes));
+  }
+
+  void _saveLayout() {
+    for (final n in _nodes) {
+      if (n.kind == _Kind.router) {
+        final off = n.pos - _home;
+        if (off.distance < 1) {
+          _saved.remove(n.id);
+        } else {
+          _saved[n.id] = [off.dx, off.dy];
+        }
+      } else if (n.anchored) {
+        _saved[n.id] = [n.targetAngle, n.targetDist];
+      } else {
+        _saved.remove(n.id);
+      }
+    }
+    // ignore: discarded_futures
+    LocalCache.save(widget.layoutKey, _saved);
+  }
+
+  Offset get _home => Offset(_size.width / 2, _size.height * 0.5);
+
+  /// Puts [fresh] nodes where the user last left them. Units first, so
+  /// the devices hanging off them land around the right spot.
+  void _applySaved(List<_Node> fresh) {
+    if (_saved.isEmpty || fresh.isEmpty) return;
+    void shiftClients(_Node unit, Offset delta) {
+      for (final o in _nodes) {
+        if (o.orbitCenterId == unit.id && !_isUnit(o)) o.pos += delta;
+      }
+    }
+
+    for (final n in fresh.where((n) => n.kind == _Kind.router)) {
+      final v = _saved[n.id];
+      if (v == null) continue;
+      final to = _home + Offset(v[0], v[1]);
+      shiftClients(n, to - n.pos);
+      n.pos = to;
+    }
+    for (final n in fresh.where((n) => n.kind == _Kind.extender)) {
+      final v = _saved[n.id];
+      final c = _byId[n.orbitCenterId];
+      if (v == null || c == null) continue;
+      n.targetAngle = v[0];
+      n.targetDist = v[1];
+      n.anchored = true;
+      final to = c.pos + Offset(math.cos(v[0]), math.sin(v[0])) * v[1];
+      shiftClients(n, to - n.pos);
+      n.pos = to;
+    }
+    for (final n in fresh.where((n) => !_isUnit(n))) {
+      final v = _saved[n.id];
+      final c = _byId[n.orbitCenterId];
+      if (v == null || c == null) continue;
+      n.targetAngle = v[0];
+      n.anchored = true;
+      n.pos = c.pos +
+          Offset(math.cos(v[0]), math.sin(v[0])) * n.targetDist;
+    }
   }
 
   @override
@@ -900,8 +1001,10 @@ class _MeshWorldState extends State<_MeshWorld>
 
     // Nodes that were already on screen stay where they are, so a
     // filter or refresh does not reshuffle the picture.
+    final fresh = <_Node>[];
     for (final n in nodes) {
       final was = _byId[n.id];
+      if (was == null) fresh.add(n);
       if (was != null && was.orbitCenterId == n.orbitCenterId) {
         n.homeAngle = n.targetAngle;
         n.homeDist = n.targetDist;
@@ -921,6 +1024,7 @@ class _MeshWorldState extends State<_MeshWorld>
     _byId
       ..clear()
       ..addEntries(_nodes.map((n) => MapEntry(n.id, n)));
+    _applySaved(fresh);
   }
 
   _Node _mkClient(ConnectedDevice c, _Node centerNode, double angle,
@@ -1164,6 +1268,7 @@ class _MeshWorldState extends State<_MeshWorld>
       n.anchored = true;
     }
     _dragNode = null;
+    if (_dragMoved) _saveLayout();
   }
 
   void _onScaleEnd(ScaleEndDetails _) {
@@ -1175,7 +1280,7 @@ class _MeshWorldState extends State<_MeshWorld>
   void _resetLayout() {
     setState(() {
       final router = _nodes.first;
-      final home = Offset(_size.width / 2, _size.height * 0.5);
+      final home = _home;
       final delta = home - router.pos;
       router.pos = home;
       for (final n in _nodes.skip(1)) {
@@ -1185,6 +1290,8 @@ class _MeshWorldState extends State<_MeshWorld>
         if (n.orbitCenterId == router.id && !_isUnit(n)) n.pos += delta;
       }
     });
+    _saved.clear();
+    _saveLayout();
   }
 
   /// Long-press: send a node the user placed back to its computed spot,
@@ -1201,6 +1308,7 @@ class _MeshWorldState extends State<_MeshWorld>
         n.anchored = true;
       }
     });
+    _saveLayout();
   }
 
   /// Zoom and pan so every node fits in the visible area, with a small

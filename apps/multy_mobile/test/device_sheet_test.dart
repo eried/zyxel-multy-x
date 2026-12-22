@@ -1,0 +1,98 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:multy_mobile/main.dart';
+import 'package:multy_mobile/zapi_service.dart';
+import 'package:multy_zapi/multy_zapi.dart';
+
+/// Replies in order; the last one repeats once the script runs out.
+class _Scripted implements ZapiTransport {
+  _Scripted(this.replies);
+  final List<Map<String, dynamic>> replies;
+  int sent = 0;
+
+  @override
+  Future<Map<String, dynamic>> send(Map<String, dynamic> body) async {
+    final r = replies[sent < replies.length ? sent : replies.length - 1];
+    sent++;
+    if (r.containsKey('throw')) throw ZapiTransportError(r['throw'] as String);
+    return r;
+  }
+
+  @override
+  Future<void> close() async {}
+}
+
+ZapiService _service(ZapiTransport t) {
+  return ZapiService(
+    session: CloudSession(
+      tokens: AccessTokens(
+          accessToken: '',
+          refreshToken: '',
+          expiresIn: 0,
+          createdAt: 0,
+          tokenType: 'bearer'),
+      uuid: 'test',
+      account: CloudAccountInfo(
+          cloudId: '',
+          email: '',
+          authenticationToken: '',
+          xmppJid: 'x@test',
+          xmppPassword: '',
+          xmppIpAddresses: const []),
+      savedAt: DateTime.now(),
+    ),
+    routerJid: 'router@test/x',
+    transportOverride: () => t,
+  );
+}
+
+// In its own file: the service's request queue is static and does not
+// carry cleanly from one fake-async widget test to the next.
+void main() {
+  testWidgets('tapping a device opens its details and actions',
+      (tester) async {
+    final t = _Scripted([
+      {
+        'rpc-reply': {
+          'data': [
+            {
+              'network-devices': {
+                'device': [
+                  {
+                    'alive-status': true,
+                    'device-name': 'Printer',
+                    'id': 'aa:bb:cc:00:11:22',
+                    'ipv4-address': '192.168.1.40',
+                    'connection-type': 'ethernet',
+                  },
+                  {
+                    'alive-status': false,
+                    'device-name': 'Ghost',
+                    'id': 'aa:bb:cc:00:11:33',
+                    'ipv4-address': '',
+                    'connection-type': 'wifi',
+                  },
+                ]
+              }
+            }
+          ]
+        }
+      },
+    ]);
+    await tester.pumpWidget(
+        MaterialApp(home: DevicesScreen(service: _service(t))));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Printer'));
+    await tester.pumpAndSettle();
+    expect(find.text('AA:BB:CC:00:11:22'), findsOneWidget);
+    expect(find.text('New port forward to 192.168.1.40'), findsOneWidget);
+    expect(find.text('Always give this device 192.168.1.40'), findsOneWidget);
+
+    // "Select several devices" starts a selection with this one.
+    await tester.tap(find.text('Select several devices'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+  });
+}

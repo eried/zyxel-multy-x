@@ -80,6 +80,8 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   distance is its signal. Drag the main router or an extender
   anywhere; its own devices move with it. Long-press a moved node to
   send it back, or long-press the main router to undo every move.
+  The arrangement is remembered per router. A device's sheet on the
+  map can also open a port to it.
 - **Tap the offline bar to retry.** It shows "Reconnecting..." and,
   once the router answers, every tab reloads.
 - **Edit a port forward.** Tap a rule to change its name, protocol,
