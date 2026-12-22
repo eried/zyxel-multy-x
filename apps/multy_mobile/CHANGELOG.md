@@ -78,6 +78,8 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   The per-row budget now covers time spent in the request queue.
 
 ### Changed
+- **Start-up screen is white** in light and dark mode, so the logo
+  sits on white as it does on the launcher.
 - **Device details open as a dialog** on the Devices tab instead of a
   sliding sheet. The mesh map keeps its sheet.
 - **Every card on the Site tab does something.** The router card
