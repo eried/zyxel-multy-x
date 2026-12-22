@@ -101,6 +101,8 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   clients attached to the main unit's own radios: an online WiFi
   device that is not among them is on the extender. Works with one
   extender; wired and offline devices stay on the main unit.
+  The device details on the Devices tab show the same as a "Mesh
+  unit" line.
 - **Port forwards and DHCP reservations open instantly.** The last
   list the router gave is shown at once, marked "Saved copy", and is
   read-only until the router's own list replaces it. Changes always

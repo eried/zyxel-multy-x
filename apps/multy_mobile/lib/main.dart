@@ -1322,11 +1322,46 @@ class _DevicesScreenState extends State<DevicesScreen> {
       });
       // ignore: discarded_futures
       LocalCache.save(_cacheKey, [for (final d in devs) d.toJson()]);
+      // ignore: discarded_futures
+      _markExtenderClients(devs);
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Works out which devices are on the extender (see
+  /// [assignToExtender]) once the list is already on screen. Quiet: a
+  /// failure only means the details dialog has no "Mesh unit" row.
+  Future<void> _markExtenderClients(List<ConnectedDevice> devs) async {
+    final units = devs.where((d) => d.isMeshUnit).toList();
+    if (units.length != 1) return;
+    try {
+      final stations = await widget.service.fetchMainUnitStations();
+      if (!mounted || !identical(_devices, devs)) return;
+      final marked =
+          assignToExtender(devs, stations, units.single.mac.toLowerCase());
+      setState(() => _devices = marked);
+      // ignore: discarded_futures
+      LocalCache.save(_cacheKey, [for (final d in marked) d.toJson()]);
+    } catch (_) {}
+  }
+
+  /// "WSQ20 (extender)" or "Main unit" for an online WiFi device, when
+  /// the list has been marked; null when it is not known.
+  String? _unitOf(ConnectedDevice d) {
+    final all = _devices ?? const <ConnectedDevice>[];
+    if (!d.online || d.ethernet || d.isMeshUnit) return null;
+    if (!all.any((e) => e.alMac.isNotEmpty)) return null;
+    if (d.alMac.isEmpty) return 'Main unit';
+    for (final u in all) {
+      if (u.isMeshUnit && u.mac.toLowerCase() == d.alMac.toLowerCase()) {
+        final name = u.hostName.isNotEmpty ? u.hostName : u.displayName;
+        return '$name (extender)';
+      }
+    }
+    return null;
   }
 
   List<ConnectedDevice> _filtered() {
@@ -1685,6 +1720,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                       d.ethernet
                           ? 'Ethernet'
                           : (d.radio.isNotEmpty ? d.radio : 'WiFi')),
+                  if (_unitOf(d) != null) kv('Mesh unit', _unitOf(d)!),
                   if (d.guest) kv('Network', 'Guest'),
                 ]),
               ),
