@@ -1466,6 +1466,23 @@ class _DevicesScreenState extends State<DevicesScreen> {
             ? AppPalette.band5
             : AppPalette.band24;
     final hasIp = d.ipv4.isNotEmpty;
+    // What the router already has for this device. Read while the
+    // sheet is open; the actions work without it.
+    final reserved = widget.service
+        .fetchDhcpReservations()
+        .then<String?>((l) {
+      for (final r in l) {
+        if (r.mac.toLowerCase() == d.mac.toLowerCase()) return r.ip;
+      }
+      return '';
+    }).catchError((_) => null);
+    final ports = !hasIp
+        ? Future<List<PortForwardRule>?>.value(const [])
+        : widget.service
+            .fetchPortForwards()
+            .then<List<PortForwardRule>?>((s) =>
+                [for (final r in s.rules) if (r.localIp == d.ipv4) r])
+            .catchError((_) => null);
     Widget kv(String k, String v, {VoidCallback? onCopy}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
           child: Row(children: [
@@ -1537,30 +1554,61 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 ]),
               ),
               const Divider(height: 12),
-              ListTile(
-                leading: const Icon(Icons.push_pin_outlined),
-                title: const Text('Keep this IP (DHCP reservation)'),
-                subtitle: Text(hasIp
-                    ? 'Always give this device ${d.ipv4}'
-                    : 'The device has no IP yet'),
-                enabled: hasIp,
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _confirmReserveDhcp([d.mac]);
+              FutureBuilder<String?>(
+                future: reserved,
+                builder: (_, snap) {
+                  final ip = snap.data ?? '';
+                  if (ip.isNotEmpty) {
+                    return ListTile(
+                      leading: const Icon(Icons.push_pin),
+                      title: Text('IP is reserved: $ip'),
+                      subtitle: const Text('Change or remove it'),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) =>
+                                DhcpScreen(service: widget.service)));
+                      },
+                    );
+                  }
+                  return ListTile(
+                    leading: const Icon(Icons.push_pin_outlined),
+                    title: const Text('Keep this IP (DHCP reservation)'),
+                    subtitle: Text(hasIp
+                        ? 'Always give this device ${d.ipv4}'
+                        : 'The device has no IP yet'),
+                    enabled: hasIp,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _confirmReserveDhcp([d.mac]);
+                    },
+                  );
                 },
               ),
-              ListTile(
-                leading: const Icon(Icons.swap_horiz),
-                title: const Text('Open a port to this device'),
-                subtitle: Text(hasIp
-                    ? 'New port forward to ${d.ipv4}'
-                    : 'The device has no IP yet'),
-                enabled: hasIp,
-                onTap: () {
-                  Navigator.pop(ctx);
-                  Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => PortForwardScreen(
-                          service: widget.service, newRuleForIp: d.ipv4)));
+              FutureBuilder<List<PortForwardRule>?>(
+                future: ports,
+                builder: (_, snap) {
+                  final open = snap.data ?? const <PortForwardRule>[];
+                  return ListTile(
+                    leading: const Icon(Icons.swap_horiz),
+                    title: const Text('Open a port to this device'),
+                    subtitle: Text(!hasIp
+                        ? 'The device has no IP yet'
+                        : open.isEmpty
+                            ? 'New port forward to ${d.ipv4}'
+                            : 'Already open: ${[
+                                for (final r in open)
+                                  '${r.service} ${r.externalPort}'
+                              ].join(', ')}'),
+                    enabled: hasIp,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => PortForwardScreen(
+                              service: widget.service,
+                              newRuleForIp: d.ipv4)));
+                    },
+                  );
                 },
               ),
               ListTile(

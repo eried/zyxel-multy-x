@@ -79,6 +79,85 @@ void main() {
           ]
         }
       },
+      // Reservations: none for the printer.
+      {
+        'rpc-reply': {
+          'data': [
+            {'lan': <String, dynamic>{}}
+          ]
+        }
+      },
+      // Port forwards: none.
+      {
+        'rpc-reply': {
+          'data': [
+            {
+              'top': {
+                'port-forward-enable': true,
+                'port-forward-rules': <dynamic>[],
+              }
+            }
+          ]
+        }
+      },
+      // Second look, after the router has both for this device.
+      {
+        'rpc-reply': {
+          'data': [
+            {
+              'lan': {
+                'network': [
+                  {
+                    'opmode': {
+                      'case_Router': {
+                        'static-dhcp': {
+                          'static-dhcp-table': [
+                            {
+                              'mac-addr': 'AA:BB:CC:00:11:22',
+                              'ipv4-addr': '192.168.1.40',
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        'rpc-reply': {
+          'data': [
+            {
+              'top': {
+                'port-forward-enable': true,
+                'port-forward-rules': [
+                  {
+                    'service-index': 1,
+                    'service': 'print',
+                    'protocol': 'tcp',
+                    'external-port': 9100,
+                    'internal-port': 9100,
+                    'local-ip': '192.168.1.40',
+                    'enable': true,
+                  },
+                  {
+                    'service-index': 2,
+                    'service': 'other',
+                    'protocol': 'tcp',
+                    'external-port': 22,
+                    'internal-port': 22,
+                    'local-ip': '192.168.1.99',
+                    'enable': true,
+                  },
+                ],
+              }
+            }
+          ]
+        }
+      },
     ]);
     await tester.pumpWidget(
         MaterialApp(home: DevicesScreen(service: _service(t))));
@@ -89,6 +168,14 @@ void main() {
     expect(find.text('AA:BB:CC:00:11:22'), findsOneWidget);
     expect(find.text('New port forward to 192.168.1.40'), findsOneWidget);
     expect(find.text('Always give this device 192.168.1.40'), findsOneWidget);
+
+    // Close and reopen: now the router has a reservation and a port.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Printer'));
+    await tester.pumpAndSettle();
+    expect(find.text('IP is reserved: 192.168.1.40'), findsOneWidget);
+    expect(find.text('Already open: print 9100'), findsOneWidget);
 
     // "Select several devices" starts a selection with this one.
     await tester.tap(find.text('Select several devices'));

@@ -436,6 +436,14 @@ class _MeshScreenState extends State<MeshScreen> {
                   ],
                 ),
                 const SizedBox(height: 16),
+                Text(
+                  'Drag a device or a mesh unit to arrange the map. '
+                  'Long-press one to send it back, or the main router to '
+                  'undo every move.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 8),
                 Row(children: [
                   TextButton.icon(
                     onPressed: _anyFilterActive
@@ -1118,6 +1126,8 @@ class _MeshWorldState extends State<_MeshWorld>
         // A node the user placed holds its ground: loose clients make
         // room for it, not the other way round.
         if (n.anchored && !otherIsUnit && !o.anchored) continue;
+        // Mesh units are the landmarks: devices make room for them.
+        if (n.kind == _Kind.extender && !otherIsUnit) continue;
         // 3.2 for client-client gives ~128px gap between icon centers
         // (icon 40 + 80 caption column + 8 breathing room). 2.3 for
         // unit neighbours keeps mesh units well clear.

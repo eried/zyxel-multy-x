@@ -81,7 +81,12 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   anywhere; its own devices move with it. Long-press a moved node to
   send it back, or long-press the main router to undo every move.
   The arrangement is remembered per router. A device's sheet on the
-  map can also open a port to it.
+  map can also open a port to it. The Filters sheet explains the
+  gestures. Mesh units no longer get pushed around by the devices
+  near them.
+- **Device sheet shows what the router already has.** If the device's
+  IP is reserved it says so and links to the reservations; ports
+  already open to it are listed by name and number.
 - **Tap the offline bar to retry.** It shows "Reconnecting..." and,
   once the router answers, every tab reloads.
 - **Edit a port forward.** Tap a rule to change its name, protocol,
