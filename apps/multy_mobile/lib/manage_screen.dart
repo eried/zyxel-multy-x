@@ -35,13 +35,8 @@ class _ManageScreenState extends State<ManageScreen> {
   final Map<String, _ProbeResult> _results = {};
   bool _loading = false;
   bool? _cacheEnabled; // null until we've read the preference once
-  // The router doesn't expose a cheap read for LED state, so we trust
-  // the last user action and persist it per router. Default assumes on
-  // (that's what the hardware ships with).
-  bool _ledOn = true;
-  bool _ledBusy = false;
-
-  String get _ledKey => 'led:${widget.service.routerJid}';
+  // MACs of units whose LED switch is being written right now.
+  final Set<String> _ledBusy = {};
 
   @override
   void initState() {
@@ -50,34 +45,35 @@ class _ManageScreenState extends State<ManageScreen> {
     LocalCache.isEnabled().then((v) {
       if (mounted) setState(() => _cacheEnabled = v);
     });
-    LocalCache.load(_ledKey).then((entry) {
-      if (!mounted || entry == null) return;
-      final data = entry.data;
-      if (data is Map && data['on'] is bool) {
-        setState(() => _ledOn = data['on'] as bool);
-      }
-    });
   }
 
-  Future<void> _toggleLed(bool v) async {
+  Future<void> _toggleLed(UnitLed unit, bool v) async {
     final messenger = ScaffoldMessenger.of(context);
-    setState(() {
-      _ledOn = v;
-      _ledBusy = true;
-    });
+    setState(() => _ledBusy.add(unit.mac));
     try {
-      await widget.service.setLedSwitch(v);
-      await LocalCache.save(_ledKey, {'on': v});
+      await widget.service.setLedSwitch(v, mac: unit.mac);
+      await Future.delayed(const Duration(milliseconds: 1500));
+      final fresh = await widget.service.probeFirmware();
       if (!mounted) return;
-      setState(() => _ledBusy = false);
+      final now = unitLeds(fresh ?? const {})
+          .where((u) => u.mac == unit.mac)
+          .firstOrNull;
+      setState(() {
+        _ledBusy.remove(unit.mac);
+        if (fresh != null) {
+          _results['firmware'] =
+              _ProbeResult(ok: true, body: fresh, error: null);
+        }
+      });
       messenger.showSnackBar(SnackBar(
-          content: Text(v ? 'Router LEDs on.' : 'Router LEDs off.')));
+        content: Text(now?.on == v
+            ? '${unit.label} LEDs turned ${v ? 'on' : 'off'}'
+            : 'The router accepted the change but ${unit.label} LEDs '
+                'still read ${now?.on == true ? 'on' : 'off'}.'),
+      ));
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _ledOn = !v;
-        _ledBusy = false;
-      });
+      setState(() => _ledBusy.remove(unit.mac));
       messenger.showSnackBar(
           SnackBar(content: Text(failureMessage('LED change failed', e))));
     }
@@ -144,26 +140,7 @@ class _ManageScreenState extends State<ManageScreen> {
             _upnpTile(),
             _tile('firmware', Icons.system_update, 'Firmware',
                 _firmwareSubtitle(_results['firmware'])),
-            Card(
-              child: SwitchListTile(
-                secondary: Icon(_ledOn
-                    ? Icons.lightbulb
-                    : Icons.lightbulb_outline),
-                title: const Text('Router LEDs'),
-                subtitle: Text(
-                  _ledOn
-                      ? 'On - status lights lit on the main router.'
-                      : 'Off - status lights dimmed. Flip back on if the '
-                          'router starts misbehaving.',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontSize: 12,
-                  ),
-                ),
-                value: _ledOn,
-                onChanged: _ledBusy ? null : _toggleLed,
-              ),
-            ),
+            ..._ledTiles(),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.save_alt),
@@ -287,6 +264,48 @@ class _ManageScreenState extends State<ManageScreen> {
     final v = body['enable-firewall'];
     if (v is bool) return v;
     return null;
+  }
+
+  /// One switch per unit: the router keeps LED state per puck, and
+  /// reports it in system-devices-state (the Firmware probe).
+  List<Widget> _ledTiles() {
+    final r = _results['firmware'];
+    final cs = Theme.of(context).colorScheme;
+    final units = r?.ok == true ? unitLeds(r!.body!) : const <UnitLed>[];
+    if (units.isEmpty) {
+      return [
+        Card(
+          child: ListTile(
+            leading: Icon(Icons.lightbulb_outline, color: AppPalette.offline),
+            title: const Text('Status LEDs'),
+            subtitle: Text(
+                r == null
+                    ? 'Checking…'
+                    : r.ok
+                        ? 'The router did not report its LED state'
+                        : unavailableReason(r.error),
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+          ),
+        ),
+      ];
+    }
+    return [
+      for (final u in units)
+        Card(
+          child: SwitchListTile(
+            secondary:
+                Icon(u.on ? Icons.lightbulb : Icons.lightbulb_outline),
+            title: Text('LEDs: ${u.label}'),
+            subtitle: Text(
+              u.on ? 'On' : 'Off - status lights dark',
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+            ),
+            value: u.on,
+            onChanged:
+                _ledBusy.contains(u.mac) ? null : (v) => _toggleLed(u, v),
+          ),
+        ),
+    ];
   }
 
   bool _firewallBusy = false;
@@ -628,6 +647,47 @@ class _ManageScreenState extends State<ManageScreen> {
       ),
     );
   }
+}
+
+/// LED state of one mesh unit, from system-devices-state `device[]`.
+class UnitLed {
+  const UnitLed(
+      {required this.mac,
+      required this.name,
+      required this.model,
+      required this.on});
+  final String mac;
+  final String name;
+  final String model;
+  final bool on;
+
+  /// "Main (WSQ50)", or whichever half the router filled in.
+  String get label => name.isEmpty
+      ? (model.isEmpty ? mac : model)
+      : (model.isEmpty ? name : '$name ($model)');
+}
+
+/// Units that report an LED switch, main router first.
+List<UnitLed> unitLeds(Map<String, dynamic> body) {
+  final out = <UnitLed>[];
+  for (final d in (body['device'] as List?) ?? const []) {
+    if (d is! Map) continue;
+    final mac = d['mac']?.toString() ?? '';
+    final sw = (d['led'] as Map?)?['switch']?.toString();
+    if (mac.isEmpty || sw == null) continue;
+    final unit = UnitLed(
+      mac: mac,
+      name: d['name']?.toString() ?? '',
+      model: d['model-name']?.toString() ?? '',
+      on: sw.toLowerCase() != 'off',
+    );
+    if (d['role']?.toString().toLowerCase() == 'router') {
+      out.insert(0, unit);
+    } else {
+      out.add(unit);
+    }
+  }
+  return out;
 }
 
 /// One short line for a settings row the router did not answer for.

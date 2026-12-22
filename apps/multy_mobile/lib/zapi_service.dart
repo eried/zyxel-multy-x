@@ -382,20 +382,15 @@ extension ZapiFeatures on ZapiService {
     await rpc('system-restart', 'urn:zyxel:cpe:system:zyxel-system');
   }
 
-  /// RPC: switch the status LEDs on or off. Pattern + namespace lifted
-  /// from `StructInputSwitchLed` in the stock app's `com.zyxel.zapi`
-  /// package. Omitting `mac` targets the controller; passing one
-  /// targets that specific unit (useful for extenders later).
-  /// Brightness / RGB inputs are supported by the wire protocol but
-  /// WSQ5x units only honour the ON / OFF switch.
-  Future<void> setLedSwitch(bool on, {String? mac}) async {
-    final input = <String, dynamic>{
-      'led-switch': on ? 'ON' : 'OFF',
-    };
-    if (mac != null) input['mac'] = mac;
-    await rpc('switch-led',
+  /// Turn one unit's status LEDs on or off. [mac] is the unit's `mac`
+  /// from system-devices-state; the router answers error 2586 without
+  /// it. The value is `On` / `Off` exactly as the stock app's
+  /// EnumLedSwitch spells it (upper-case is refused too).
+  Future<void> setLedSwitch(bool on, {required String mac}) async {
+    // rpcWrite: the reply is a bare ok with no data block.
+    await rpcWrite('switch-led',
         'urn:zyxel:cpe:system:zyxel-system-wifi-system',
-        input: input);
+        input: {'mac': mac, 'led-switch': on ? 'On' : 'Off'});
   }
 
   /// RPC: block a MAC address at the IPv4 firewall for `lastingTime`

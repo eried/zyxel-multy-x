@@ -385,55 +385,39 @@ void main() {
   });
 
   group('LED switch', () {
-    test('setLedSwitch(true) sends ON under switch-led on wifi-system ns',
-        () async {
+    Future<Map> sent(bool on) async {
       final t = _CapturingTransport()
         ..reply = const {
-          'rpc-reply': {
-            'data': [
-              {'switch-led': {'status': 'SUCCESS'}}
-            ]
-          }
+          'rpc-reply': {'result': 'ok'}
         };
-      await _mkService(t).setLedSwitch(true);
+      await _mkService(t).setLedSwitch(on, mac: 'BC:CF:4F:F4:A3:F8');
       final params = (t.sent[0]['rpc'] as Map)['params'] as Map;
       expect(params['root'], 'switch-led');
-      expect(params['xmlns'],
-          'urn:zyxel:cpe:system:zyxel-system-wifi-system');
-      final input = (params['switch-led'] as Map)['input'] as Map;
-      expect(input['led-switch'], 'ON');
-      expect(input.containsKey('mac'), isFalse,
-          reason: 'controller target - no mac, no scope hint');
+      expect(params['xmlns'], 'urn:zyxel:cpe:system:zyxel-system-wifi-system');
+      return (params['switch-led'] as Map)['input'] as Map;
+    }
+
+    // The router answers error 2586 for ON / OFF or a missing mac.
+    test('sends On with the unit mac, spelled like the stock app', () async {
+      expect(await sent(true),
+          {'mac': 'BC:CF:4F:F4:A3:F8', 'led-switch': 'On'});
     });
 
-    test('setLedSwitch(false) sends OFF', () async {
+    test('sends Off', () async {
+      expect((await sent(false))['led-switch'], 'Off');
+    });
+
+    test('a router refusal is an error, not a silent success', () async {
       final t = _CapturingTransport()
         ..reply = const {
           'rpc-reply': {
-            'data': [
-              {'switch-led': {'status': 'SUCCESS'}}
-            ]
+            'rpc-error': {
+              'error-message': {'text': '2586'}
+            }
           }
         };
-      await _mkService(t).setLedSwitch(false);
-      final input = ((t.sent[0]['rpc'] as Map)['params']
-          as Map)['switch-led'] as Map;
-      expect((input['input'] as Map)['led-switch'], 'OFF');
-    });
-
-    test('setLedSwitch forwards mac when targeting an extender', () async {
-      final t = _CapturingTransport()
-        ..reply = const {
-          'rpc-reply': {
-            'data': [
-              {'switch-led': {'status': 'SUCCESS'}}
-            ]
-          }
-        };
-      await _mkService(t).setLedSwitch(true, mac: 'AA:BB:CC:DD:EE:FF');
-      final input = ((t.sent[0]['rpc'] as Map)['params']
-          as Map)['switch-led'] as Map;
-      expect((input['input'] as Map)['mac'], 'AA:BB:CC:DD:EE:FF');
+      expect(() => _mkService(t).setLedSwitch(true, mac: 'AA'),
+          throwsA(isA<ZapiTransportError>()));
     });
   });
 
