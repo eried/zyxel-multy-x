@@ -2244,7 +2244,8 @@ class _DhcpScreenState extends State<DhcpScreen> {
       title: 'Remove reservation ${r.ip}?',
       confirmLabel: 'Remove',
       content: Text(
-        '${r.mac} will go back to getting a random IP from the DHCP pool.',
+        '${_nameFor(r.mac).isEmpty ? r.mac.toUpperCase() : _nameFor(r.mac)} '
+            'will go back to getting a random IP from the DHCP pool.',
         textAlign: TextAlign.center,
       ),
     );
@@ -2326,7 +2327,7 @@ class _DhcpScreenState extends State<DhcpScreen> {
               ),
               title: Text(r.ip, style: const TextStyle(fontWeight: FontWeight.w500)),
               subtitle: Text(
-                  '${r.mac}${_nameFor(r.mac).isEmpty ? '' : ' · ${_nameFor(r.mac)}'}'),
+                  '${r.mac.toUpperCase()}${_nameFor(r.mac).isEmpty ? '' : ' · ${_nameFor(r.mac)}'}'),
               onTap: _loading ? null : () => _edit(r),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                 IconButton(

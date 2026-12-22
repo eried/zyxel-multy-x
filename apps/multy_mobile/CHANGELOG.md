@@ -31,6 +31,14 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   by MAC address) no longer sit at the top; named devices come first.
 - **Mesh backhaul label** is drawn above the device icons, so a device
   sitting on the link no longer covers it.
+- **Extender LED switch looked stuck.** The change landed but the
+  row kept the old state until a manual refresh, because an extender
+  reports it a few seconds late. The switch now shows "Applying" and
+  waits for the unit to report the new state.
+- **UPnP row.** Tapping anywhere on the row works the switch, and it
+  says "Applying" during the 15 to 20 seconds the router takes.
+- **DHCP reservations** show every MAC address in the same style, and
+  the remove dialog names the device.
 - **DNS save is now a merge.** It was sent as a `replace` of the WAN
   entry carrying only the DNS block, which risked dropping the other
   internet settings. Only the DNS fields are touched now.

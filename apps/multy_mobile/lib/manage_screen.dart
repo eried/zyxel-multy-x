@@ -47,19 +47,39 @@ class _ManageScreenState extends State<ManageScreen> {
     });
   }
 
+  /// What the user just asked for, per unit MAC, shown until the router
+  /// reports it.
+  final Map<String, bool> _ledWant = {};
+
   Future<void> _toggleLed(UnitLed unit, bool v) async {
     final messenger = ScaffoldMessenger.of(context);
-    setState(() => _ledBusy.add(unit.mac));
+    setState(() {
+      _ledBusy.add(unit.mac);
+      _ledWant[unit.mac] = v;
+    });
     try {
       await widget.service.setLedSwitch(v, mac: unit.mac);
-      await Future.delayed(const Duration(milliseconds: 1500));
-      final fresh = await widget.service.probeFirmware();
-      if (!mounted) return;
-      final now = unitLeds(fresh ?? const {})
-          .where((u) => u.mac == unit.mac)
-          .firstOrNull;
+      // The main unit reports the new state at once; an extender takes
+      // several seconds to pass it back, so read until it agrees.
+      Map<String, dynamic>? fresh;
+      UnitLed? now;
+      for (var i = 0; i < 6; i++) {
+        await Future.delayed(ledSettleDelay);
+        if (!mounted) return;
+        try {
+          fresh = await widget.service.probeFirmware() ?? fresh;
+        } catch (_) {
+          // The next read will do.
+        }
+        if (!mounted) return;
+        now = unitLeds(fresh ?? const {})
+            .where((u) => u.mac == unit.mac)
+            .firstOrNull;
+        if (now?.on == v) break;
+      }
       setState(() {
         _ledBusy.remove(unit.mac);
+        _ledWant.remove(unit.mac);
         if (fresh != null) {
           _results['firmware'] =
               _ProbeResult(ok: true, body: fresh, error: null);
@@ -73,7 +93,10 @@ class _ManageScreenState extends State<ManageScreen> {
       ));
     } catch (e) {
       if (!mounted) return;
-      setState(() => _ledBusy.remove(unit.mac));
+      setState(() {
+        _ledBusy.remove(unit.mac);
+        _ledWant.remove(unit.mac);
+      });
       messenger.showSnackBar(
           SnackBar(content: Text(failureMessage('LED change failed', e))));
     }
@@ -293,14 +316,19 @@ class _ManageScreenState extends State<ManageScreen> {
       for (final u in units)
         Card(
           child: SwitchListTile(
-            secondary:
-                Icon(u.on ? Icons.lightbulb : Icons.lightbulb_outline),
+            secondary: Icon((_ledWant[u.mac] ?? u.on)
+                ? Icons.lightbulb
+                : Icons.lightbulb_outline),
             title: Text('LEDs: ${u.label}'),
             subtitle: Text(
-              u.on ? 'On' : 'Off - status lights dark',
+              _ledBusy.contains(u.mac)
+                  ? 'Applying'
+                  : u.on
+                      ? 'On'
+                      : 'Off - status lights dark',
               style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
             ),
-            value: u.on,
+            value: _ledWant[u.mac] ?? u.on,
             onChanged:
                 _ledBusy.contains(u.mac) ? null : (v) => _toggleLed(u, v),
           ),
@@ -324,6 +352,8 @@ class _ManageScreenState extends State<ManageScreen> {
         subtitle: Text(
             r == null
                 ? 'Checking…'
+                : _upnpBusy
+                    ? 'Applying'
                 : !ok
                     ? 'Not exposed'
                     : on == true
@@ -343,6 +373,8 @@ class _ManageScreenState extends State<ManageScreen> {
                     onChanged: _upnpBusy ? null : _toggleUpnp,
                   )
                 : Icon(Icons.block, color: cs.onSurfaceVariant, size: 20)),
+        // The whole row works the switch, not just the small control.
+        onTap: on is bool && !_upnpBusy ? () => _toggleUpnp(!on) : null,
       ),
     );
   }
@@ -648,6 +680,9 @@ class _ManageScreenState extends State<ManageScreen> {
     );
   }
 }
+
+/// Gap between reads while a unit's LED change is settling.
+Duration ledSettleDelay = const Duration(milliseconds: 2500);
 
 /// LED state of one mesh unit, from system-devices-state `device[]`.
 class UnitLed {
