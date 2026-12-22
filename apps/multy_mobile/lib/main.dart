@@ -641,6 +641,17 @@ class _SiteScreenState extends State<SiteScreen> {
     super.initState();
     _hydrateFromCache();
     _refresh();
+    widget.service.reconnected.addListener(_onReconnected);
+  }
+
+  void _onReconnected() {
+    if (mounted && !_loading) _refresh();
+  }
+
+  @override
+  void dispose() {
+    widget.service.reconnected.removeListener(_onReconnected);
+    super.dispose();
   }
 
   Future<void> _hydrateFromCache() async {
@@ -1118,6 +1129,17 @@ class _DevicesScreenState extends State<DevicesScreen> {
     super.initState();
     _hydrateFromCache();
     _refresh();
+    widget.service.reconnected.addListener(_onReconnected);
+  }
+
+  void _onReconnected() {
+    if (mounted && !_loading) _refresh();
+  }
+
+  @override
+  void dispose() {
+    widget.service.reconnected.removeListener(_onReconnected);
+    super.dispose();
   }
 
   Future<void> _hydrateFromCache() async {
@@ -1358,7 +1380,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
       selected: selected,
       selectedTileColor: cs.primaryContainer.withValues(alpha: 0.35),
       onLongPress: () => _toggle(d.mac),
-      onTap: _selectMode ? () => _toggle(d.mac) : null,
+      onTap: _selectMode ? () => _toggle(d.mac) : () => _openDeviceSheet(d),
       leading: Stack(clipBehavior: Clip.none, children: [
         LeadingBadge(icon: iconForKind(info.kind), tint: accent, dim: !d.online),
         if (selected)
@@ -1412,6 +1434,156 @@ class _DevicesScreenState extends State<DevicesScreen> {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  String _nameOf(ConnectedDevice d) =>
+      d.displayName.isEmpty || d.displayName == '*' ? d.mac : d.displayName;
+
+  void _copy(String what, String value) {
+    Clipboard.setData(ClipboardData(text: value));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('$what copied')));
+  }
+
+  /// Details and actions for one device. Long-press a row instead to
+  /// pick several and act on them together.
+  void _openDeviceSheet(ConnectedDevice d) {
+    final info = classifyDevice(
+      hostType: d.hostType,
+      osType: d.osType,
+      manufacturer: d.manufacturer,
+      mac: d.mac,
+      hostName: d.hostName,
+      displayName: d.displayName,
+    );
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final accent = d.ethernet
+        ? AppPalette.bandEth
+        : d.is5G
+            ? AppPalette.band5
+            : AppPalette.band24;
+    final hasIp = d.ipv4.isNotEmpty;
+    Widget kv(String k, String v, {VoidCallback? onCopy}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(children: [
+            SizedBox(
+                width: 96,
+                child: Text(k,
+                    style:
+                        TextStyle(color: cs.onSurfaceVariant, fontSize: 13))),
+            Expanded(child: Text(v.isEmpty ? '-' : v)),
+            if (onCopy != null && v.isNotEmpty)
+              IconButton(
+                tooltip: 'Copy $k',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.copy, size: 16),
+                onPressed: onCopy,
+              ),
+          ]),
+        );
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: Row(children: [
+                  LeadingBadge(
+                      icon: iconForKind(info.kind),
+                      tint: accent,
+                      dim: !d.online),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_nameOf(d),
+                            style: theme.textTheme.titleLarge,
+                            overflow: TextOverflow.ellipsis),
+                        Text(d.online ? 'Online' : 'Offline',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                                color: d.online
+                                    ? AppPalette.online
+                                    : cs.onSurfaceVariant)),
+                      ],
+                    ),
+                  ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 4, 4),
+                child: Column(children: [
+                  kv('Type', labelForKind(info.kind)),
+                  kv('Vendor', info.vendor),
+                  kv('IP', d.ipv4, onCopy: () => _copy('IP', d.ipv4)),
+                  kv('MAC', d.mac.toUpperCase(),
+                      onCopy: () => _copy('MAC', d.mac.toUpperCase())),
+                  kv(
+                      'Connection',
+                      d.ethernet
+                          ? 'Ethernet'
+                          : (d.radio.isNotEmpty ? d.radio : 'WiFi')),
+                  if (d.guest) kv('Network', 'Guest'),
+                ]),
+              ),
+              const Divider(height: 12),
+              ListTile(
+                leading: const Icon(Icons.push_pin_outlined),
+                title: const Text('Keep this IP (DHCP reservation)'),
+                subtitle: Text(hasIp
+                    ? 'Always give this device ${d.ipv4}'
+                    : 'The device has no IP yet'),
+                enabled: hasIp,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _confirmReserveDhcp([d.mac]);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.swap_horiz),
+                title: const Text('Open a port to this device'),
+                subtitle: Text(hasIp
+                    ? 'New port forward to ${d.ipv4}'
+                    : 'The device has no IP yet'),
+                enabled: hasIp,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => PortForwardScreen(
+                          service: widget.service, newRuleForIp: d.ipv4)));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.block),
+                title: const Text('Block internet for a while'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _confirmBlock([d.mac]);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.checklist),
+                title: const Text('Select several devices'),
+                subtitle: const Text(
+                    'Starts with this one. Long-press a row does the same.'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _toggle(d.mac);
+                },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1530,7 +1702,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 3),
                   child: Row(children: [
                     Expanded(
-                        child: Text(d.displayName,
+                        child: Text(_nameOf(d),
                             style: const TextStyle(fontSize: 13))),
                     Icon(Icons.arrow_right_alt,
                         size: 16, color: cs.onSurfaceVariant),
@@ -1617,7 +1789,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(children: [
                       Expanded(
-                          child: Text(d.displayName,
+                          child: Text(_nameOf(d),
                               style: const TextStyle(fontSize: 13))),
                       Text(d.mac,
                           style: TextStyle(
@@ -1692,6 +1864,17 @@ class _WifiScreenState extends State<WifiScreen> {
     super.initState();
     _hydrateFromCache();
     _refresh();
+    widget.service.reconnected.addListener(_onReconnected);
+  }
+
+  void _onReconnected() {
+    if (mounted && !_loading) _refresh();
+  }
+
+  @override
+  void dispose() {
+    widget.service.reconnected.removeListener(_onReconnected);
+    super.dispose();
   }
 
   Future<void> _hydrateFromCache() async {
@@ -2358,7 +2541,11 @@ Duration portForwardReplyWait = const Duration(seconds: 12);
 Duration portForwardSettleDelay = const Duration(seconds: 6);
 
 class PortForwardScreen extends StatefulWidget {
-  const PortForwardScreen({super.key, required this.service});
+  const PortForwardScreen({super.key, required this.service, this.newRuleForIp});
+
+  /// When set, the "add" form opens by itself once the list has loaded,
+  /// with this address filled in as the target.
+  final String? newRuleForIp;
   final ZapiService service;
   @override
   State<PortForwardScreen> createState() => _PortForwardScreenState();
@@ -2372,7 +2559,9 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
   @override
   void initState() {
     super.initState();
-    _refresh();
+    _refresh().then((_) {
+      if (mounted && widget.newRuleForIp != null && _status != null) _add();
+    });
   }
 
   Future<void> _refresh() async {
@@ -2553,9 +2742,14 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     );
   }
 
+  late String? _presetIp = widget.newRuleForIp;
+
   Future<void> _add() async {
     final rule = await Navigator.of(context).push<_NewPortForward>(
-        MaterialPageRoute(builder: (_) => const EditPortForwardScreen()));
+        MaterialPageRoute(
+            builder: (_) =>
+                EditPortForwardScreen(presetIp: _presetIp)));
+    _presetIp = null; // only the first form is filled in
     if (rule == null || !mounted) return;
     final now = _status;
     if (now == null) return;
@@ -2783,7 +2977,10 @@ class _NewPortForward {
 }
 
 class EditPortForwardScreen extends StatefulWidget {
-  const EditPortForwardScreen({super.key, this.initial});
+  const EditPortForwardScreen({super.key, this.initial, this.presetIp});
+
+  /// Target address to start a new rule with.
+  final String? presetIp;
 
   /// The rule being changed, or null when adding a new one.
   final PortForwardRule? initial;
@@ -2804,7 +3001,10 @@ class _EditPortForwardScreenState extends State<EditPortForwardScreen> {
   void initState() {
     super.initState();
     final r = widget.initial;
-    if (r == null) return;
+    if (r == null) {
+      _localIp.text = widget.presetIp ?? '';
+      return;
+    }
     _service.text = r.service;
     _externalPort.text = '${r.externalPort}';
     _internalPort.text = '${r.internalPort}';

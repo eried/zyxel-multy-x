@@ -72,8 +72,13 @@ class _MeshScreenState extends State<MeshScreen> {
     super.initState();
     _hydrateFromCache();
     _refresh();
+    widget.service.reconnected.addListener(_onReconnected);
     // Show on first paint, then let the idle timer fade it out.
     WidgetsBinding.instance.addPostFrameCallback((_) => _pokeLegend());
+  }
+
+  void _onReconnected() {
+    if (mounted && !_loading) _refresh();
   }
 
   Future<void> _hydrateFromCache() async {
@@ -107,6 +112,7 @@ class _MeshScreenState extends State<MeshScreen> {
 
   @override
   void dispose() {
+    widget.service.reconnected.removeListener(_onReconnected);
     _legendTimer?.cancel();
     _legendVisible.dispose();
     super.dispose();
@@ -639,7 +645,8 @@ class _Node {
     this.uplinkLabel = '',
     this.viaBackhaul = false,
     this.backhaulRssi,
-  });
+  })  : homeAngle = targetAngle,
+        homeDist = targetDist;
   final String id;
   final _Kind kind;
   final String label;
@@ -652,7 +659,12 @@ class _Node {
   Offset pos;
   Offset vel = Offset.zero;
   bool pinned = false;
+  /// The user dropped this node somewhere; it stays there instead of
+  /// drifting back to its computed spot. Long-press releases it.
   bool anchored = false;
+  /// Computed spot, kept so a long-press can send the node back.
+  double homeAngle;
+  double homeDist;
   final int? rssi;
   final bool wired;
   final bool is5G;
@@ -891,9 +903,16 @@ class _MeshWorldState extends State<_MeshWorld>
     for (final n in nodes) {
       final was = _byId[n.id];
       if (was != null && was.orbitCenterId == n.orbitCenterId) {
+        n.homeAngle = n.targetAngle;
+        n.homeDist = n.targetDist;
         n.pos = was.pos;
         n.anchored = was.anchored;
-        if (n.anchored) n.targetAngle = was.targetAngle;
+        if (n.anchored) {
+          n.targetAngle = was.targetAngle;
+          // A mesh unit also keeps the distance it was dropped at; a
+          // client's distance always follows its signal.
+          if (n.kind == _Kind.extender) n.targetDist = was.targetDist;
+        }
       }
     }
 
@@ -971,12 +990,13 @@ class _MeshWorldState extends State<_MeshWorld>
       final radialErr = n.targetDist - dist;
       final radialForce = outward * radialErr * 14.0;
 
-      final tgtAngle = n.anchored ? angle : n.targetAngle;
-      final angleErr = _wrapAngle(tgtAngle - angle);
+      final angleErr = _wrapAngle(n.targetAngle - angle);
       final tangent = Offset(-delta.dy / dist, delta.dx / dist);
       // Weak pull back to the device's own direction; neighbours
       // pushing sideways win, so crowded rings spread along the ring.
-      final angularForce = tangent * angleErr * dist * 0.8;
+      // A node the user placed pulls harder, so it stays put.
+      final angularForce =
+          tangent * angleErr * dist * (n.anchored ? 6.0 : 0.8);
 
       // Pairwise repulsion - clients get a wide bubble that includes
       // room for the caption underneath, and an even wider one around
@@ -991,6 +1011,9 @@ class _MeshWorldState extends State<_MeshWorld>
         final d2 = dd.distanceSquared;
         final otherIsUnit =
             o.kind == _Kind.router || o.kind == _Kind.extender;
+        // A node the user placed holds its ground: loose clients make
+        // room for it, not the other way round.
+        if (n.anchored && !otherIsUnit && !o.anchored) continue;
         // 3.2 for client-client gives ~128px gap between icon centers
         // (icon 40 + 80 caption column + 8 breathing room). 2.3 for
         // unit neighbours keeps mesh units well clear.
@@ -1056,22 +1079,58 @@ class _MeshWorldState extends State<_MeshWorld>
     _startPan = _pan;
     _startFocal = d.localFocalPoint;
     _pinching = false;
+    _dragMoved = false;
     final hit = _hitTest(_screenToWorld(d.localFocalPoint));
-    if (hit != null && hit.kind != _Kind.router) {
-      _dragNode = hit;
-      hit.pinned = true;
-    } else {
-      _dragNode = null;
+    _dragNode = hit;
+    if (hit != null) hit.pinned = true;
+  }
+
+  bool _dragMoved = false;
+
+  bool _isUnit(_Node n) => n.kind == _Kind.router || n.kind == _Kind.extender;
+
+  /// Where a node sits relative to the unit it hangs off.
+  void _retarget(_Node n) {
+    final c = _byId[n.orbitCenterId];
+    if (c == null) return;
+    final rel = n.pos - c.pos;
+    n.targetAngle = math.atan2(rel.dy, rel.dx);
+    if (n.kind == _Kind.extender) n.targetDist = rel.distance;
+  }
+
+  /// Moves a dragged node to world point [w].
+  ///
+  /// A client slides around its uplink but keeps its distance, since
+  /// distance is its signal. A mesh unit goes anywhere and carries its
+  /// own clients along; other units stay where they are.
+  void _dragTo(_Node n, Offset w) {
+    if (!_isUnit(n)) {
+      final c = _byId[n.orbitCenterId]?.pos ?? _nodes.first.pos;
+      final rel = w - c;
+      final d = rel.distance;
+      if (d < 0.1) return;
+      n.pos = c + rel / d * n.targetDist;
+      n.vel = Offset.zero;
+      return;
     }
+    final delta = w - n.pos;
+    n.pos = w;
+    for (final o in _nodes) {
+      if (o.orbitCenterId != n.id) continue;
+      if (_isUnit(o)) {
+        _retarget(o); // stays put; only its bearing from n changes
+        o.anchored = true;
+      } else {
+        o.pos += delta;
+      }
+    }
+    if (n.kind == _Kind.extender) _retarget(n);
   }
 
   void _onScaleUpdate(ScaleUpdateDetails d) {
     if (d.pointerCount >= 2) {
       _pinching = true;
-      if (_dragNode != null) {
-        _dragNode!.pinned = false;
-        _dragNode = null;
-      }
+      _dropDrag();
       final newZoom = (_startZoom * d.scale).clamp(0.6, 2.2);
       final focalWorld = (_startFocal - _startPan) / _startZoom;
       final newPan = d.localFocalPoint - focalWorld * newZoom;
@@ -1082,19 +1141,66 @@ class _MeshWorldState extends State<_MeshWorld>
       return;
     }
     if (_pinching) return;
-    if (_dragNode != null) {
-      _dragNode!.pos = _screenToWorld(d.localFocalPoint);
+    final n = _dragNode;
+    if (n != null) {
+      // A finger resting on a node is a tap, not a move.
+      if (!_dragMoved &&
+          (d.localFocalPoint - _startFocal).distance < 6) {
+        return;
+      }
+      _dragMoved = true;
+      _dragTo(n, _screenToWorld(d.localFocalPoint));
     } else {
       setState(() => _pan = _startPan + (d.localFocalPoint - _startFocal));
     }
   }
 
-  void _onScaleEnd(ScaleEndDetails _) {
-    if (_dragNode != null) {
-      _dragNode!.pinned = false;
-      _dragNode = null;
+  void _dropDrag() {
+    final n = _dragNode;
+    if (n == null) return;
+    n.pinned = false;
+    if (_dragMoved && n.kind != _Kind.router) {
+      _retarget(n);
+      n.anchored = true;
     }
+    _dragNode = null;
+  }
+
+  void _onScaleEnd(ScaleEndDetails _) {
+    _dropDrag();
     _pinching = false;
+  }
+
+  /// Long-press on the main router: undo every move.
+  void _resetLayout() {
+    setState(() {
+      final router = _nodes.first;
+      final home = Offset(_size.width / 2, _size.height * 0.5);
+      final delta = home - router.pos;
+      router.pos = home;
+      for (final n in _nodes.skip(1)) {
+        n.anchored = false;
+        n.targetAngle = n.homeAngle;
+        n.targetDist = n.homeDist;
+        if (n.orbitCenterId == router.id && !_isUnit(n)) n.pos += delta;
+      }
+    });
+  }
+
+  /// Long-press: send a node the user placed back to its computed spot,
+  /// or hold one where it is now.
+  void _toggleAnchor(_Node n) {
+    if (n.kind == _Kind.router) return _resetLayout();
+    setState(() {
+      if (n.anchored) {
+        n.anchored = false;
+        n.targetAngle = n.homeAngle;
+        n.targetDist = n.homeDist;
+      } else {
+        _retarget(n);
+        n.anchored = true;
+      }
+    });
   }
 
   /// Zoom and pan so every node fits in the visible area, with a small
@@ -1142,15 +1248,14 @@ class _MeshWorldState extends State<_MeshWorld>
         });
       }
       return GestureDetector(
-        onTapDown: (d) {
+        // On release, so starting a drag does not open the sheet.
+        onTapUp: (d) {
           final hit = _hitTest(_screenToWorld(d.localPosition));
           if (hit != null) widget.onTapNode(hit);
         },
         onLongPressStart: (d) {
           final hit = _hitTest(_screenToWorld(d.localPosition));
-          if (hit != null && hit.kind != _Kind.router) {
-            setState(() => hit.anchored = !hit.anchored);
-          }
+          if (hit != null) _toggleAnchor(hit);
         },
         onScaleStart: _onScaleStart,
         onScaleUpdate: _onScaleUpdate,

@@ -70,6 +70,18 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   The per-row budget now covers time spent in the request queue.
 
 ### Added
+- **Tap a device for details and actions.** The Devices list opens a
+  sheet with type, vendor, IP, MAC and connection, plus: keep this IP,
+  open a port to this device (the port forward form opens with the
+  address filled in), block internet for a while, and start a
+  multi-selection. Long-press still selects several at once.
+- **Arrange the mesh map.** Drag a device around its router or
+  extender: it stays where you drop it and keeps its distance, since
+  distance is its signal. Drag the main router or an extender
+  anywhere; its own devices move with it. Long-press a moved node to
+  send it back, or long-press the main router to undo every move.
+- **Tap the offline bar to retry.** It shows "Reconnecting..." and,
+  once the router answers, every tab reloads.
 - **Edit a port forward.** Tap a rule to change its name, protocol,
   ports or target address. Verified on a live router for every field.
 - **Edit a DHCP reservation.** Tap a row (or the pencil) to change its

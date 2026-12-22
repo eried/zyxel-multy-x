@@ -50,6 +50,22 @@ class ZapiService {
   final ValueNotifier<ConnectivityState> connectivity =
       ValueNotifier<ConnectivityState>(const ConnectivityState());
 
+  /// Bumped when a retry asked for by the user reaches the router
+  /// again, so every tab can swap its cached snapshot for live data.
+  final ValueNotifier<int> reconnected = ValueNotifier<int>(0);
+
+  /// One cheap read to see whether the router answers again. True when
+  /// it does; the tabs then reload themselves.
+  Future<bool> retryConnection() async {
+    try {
+      await fetchSystemState();
+    } catch (_) {
+      return false;
+    }
+    reconnected.value++;
+    return true;
+  }
+
   Future<File> _sessionFile() async {
     final dir = await getApplicationDocumentsDirectory();
     return File('${dir.path}/multy_session.json');

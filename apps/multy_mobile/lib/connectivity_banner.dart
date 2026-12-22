@@ -20,6 +20,21 @@ class ConnectivityBanner extends StatefulWidget {
 
 class _ConnectivityBannerState extends State<ConnectivityBanner> {
   Timer? _tick;
+  bool _retrying = false;
+
+  Future<void> _retry() async {
+    if (_retrying) return;
+    setState(() => _retrying = true);
+    final ok = await widget.service.retryConnection();
+    if (!mounted) return;
+    setState(() => _retrying = false);
+    if (!ok) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+            content: Text('Still offline. Tap the bar to try again.')));
+    }
+  }
 
   @override
   void initState() {
@@ -63,7 +78,9 @@ class _ConnectivityBannerState extends State<ConnectivityBanner> {
     final cs = Theme.of(ctx).colorScheme;
     return Material(
       color: cs.errorContainer,
-      child: SafeArea(
+      child: InkWell(
+        onTap: _retrying ? null : _retry,
+        child: SafeArea(
         // The banner now sits above the bottom NavigationBar, not at
         // the top: the system status bar is irrelevant here, but bottom
         // insets (gesture bar, display cutouts) still have to be
@@ -78,10 +95,11 @@ class _ConnectivityBannerState extends State<ConnectivityBanner> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  age == null
-                      ? "Can't reach the router. Each tab shows its "
-                          "last known snapshot where available."
-                      : 'Offline · showing cached data ($age)',
+                  _retrying
+                      ? 'Reconnecting...'
+                      : age == null
+                          ? "Can't reach the router. Tap to retry."
+                          : 'Offline · cached data ($age) · tap to retry',
                   style: TextStyle(
                     color: cs.onErrorContainer,
                     fontSize: 13,
@@ -89,8 +107,17 @@ class _ConnectivityBannerState extends State<ConnectivityBanner> {
                   ),
                 ),
               ),
+              const SizedBox(width: 10),
+              _retrying
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: cs.onErrorContainer))
+                  : Icon(Icons.refresh, size: 18, color: cs.onErrorContainer),
             ],
           ),
+        ),
         ),
       ),
     );
