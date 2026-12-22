@@ -443,21 +443,44 @@ extension ZapiFeatures on ZapiService {
   // RPCs (on-line-download, on-line-upgrade, on-line-cancel) are
   // documented in docs/write-flow-wire-shapes.md but intentionally
   // NOT wired here: an interrupted on-line-upgrade can brick the
-  // router, and OpenMulty does not attempt to replicate the stock
+  // router, and Open Multy does not attempt to replicate the stock
   // app's resumable download state machine. Catalog entries onLine*
   // on urn:zyxel:cpe:system:zyxel-system-firmware-upgrade.
   static const _fwNs =
       'urn:zyxel:cpe:system:zyxel-system-firmware-upgrade';
 
-  /// Ask the router to poll Zyxel's cloud for a newer build. The
-  /// output carries `new-version`, `release-note` and `has-update`
-  /// on firmware that supports it. Read-only: no download starts.
+  /// Ask the router to poll Zyxel's cloud for a newer build. Output:
+  /// `version`, `firmware-name`, `release-date`, `release-note`,
+  /// `note`, `firmware-size`, `result`. Read-only: no download starts.
   Future<Map<String, dynamic>> checkFirmware() =>
       rpc('on-line-check', _fwNs);
 
+  /// What Zyxel currently offers for each model in the mesh, the way
+  /// the stock app's Information screen asks: `on-line-check-rms`
+  /// (one `firmware-list[]` row per model), falling back to the older
+  /// `on-line-check` (main unit only). Read-only.
+  Future<List<FirmwareOffer>> checkFirmwareUpdates() async {
+    try {
+      final r = await rpc('on-line-check-rms', _fwNs,
+          input: const {'zapi-version': '5'});
+      final out = r['output'] is Map ? r['output'] as Map : r;
+      final offers = [
+        for (final e in (out['firmware-list'] as List?) ?? const [])
+          if (e is Map) FirmwareOffer.fromJson(e)
+      ].where((o) => o.version.isNotEmpty).toList();
+      if (offers.isNotEmpty) return offers;
+    } on ZapiTransportError {
+      // Older firmware has no -rms variant; ask the plain one.
+    }
+    final r = await checkFirmware();
+    final out = r['output'] is Map ? r['output'] as Map : r;
+    final o = FirmwareOffer.fromJson(out);
+    return o.version.isEmpty ? const [] : [o];
+  }
+
   /// Progress of an in-flight download started by the stock app or
-  /// a previous session — we never start one ourselves. Output shape
-  /// varies by firmware; the stock app reads `percent` and `state`.
+  /// a previous session; we never start one ourselves. Output:
+  /// `download-percent` and `result`.
   Future<Map<String, dynamic>> firmwareDownloadStatus() =>
       rpc('on-line-download-status', _fwNs);
 
@@ -1071,4 +1094,20 @@ class ConnectedDevice {
             'represent-mac': representMac,
           },
       };
+}
+
+/// One firmware build Zyxel's update server offers. [model] is empty
+/// when the router answered with the single-model `on-line-check`.
+class FirmwareOffer {
+  const FirmwareOffer(
+      {required this.model, required this.version, this.releaseDate = ''});
+  final String model;
+  final String version;
+  final String releaseDate;
+
+  static FirmwareOffer fromJson(Map<dynamic, dynamic> j) => FirmwareOffer(
+        model: (j['model-name'] ?? '').toString().trim(),
+        version: (j['version'] ?? '').toString().trim(),
+        releaseDate: (j['release-date'] ?? '').toString().trim(),
+      );
 }

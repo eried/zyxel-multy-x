@@ -482,12 +482,42 @@ void main() {
           reason: 'read-side probe — no download kicks off');
     });
 
+    test('checkFirmwareUpdates asks on-line-check-rms like the stock app',
+        () async {
+      final t = _CapturingTransport()
+        ..reply = const {
+          'rpc-reply': {
+            'data': [
+              {
+                'on-line-check-rms': {
+                  'output': {
+                    'result': 0,
+                    'firmware-list': [
+                      {'index': 1, 'model-name': 'WSQ50', 'version': 'V2.20(ABKJ.9)C0'},
+                      {'index': 2, 'model-name': 'WSQ20', 'version': 'V2.20(ABKK.8)C0'},
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        };
+      final offers = await _mkService(t).checkFirmwareUpdates();
+      final params = (t.sent.single['rpc'] as Map)['params'] as Map;
+      expect(params['root'], 'on-line-check-rms');
+      expect(params['on-line-check-rms'], {
+        'input': {'zapi-version': '5'}
+      });
+      expect(offers.map((o) => '${o.model} ${o.version}'),
+          ['WSQ50 V2.20(ABKJ.9)C0', 'WSQ20 V2.20(ABKK.8)C0']);
+    });
+
     test('firmwareDownloadStatus polls the sibling status RPC', () async {
       final t = _CapturingTransport()
         ..reply = const {
           'rpc-reply': {
             'data': [
-              {'on-line-download-status': {'percent': 0, 'state': 'idle'}}
+              {'on-line-download-status': {'download-percent': 0, 'result': 0}}
             ]
           }
         };

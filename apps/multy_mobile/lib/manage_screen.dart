@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'local_cache.dart';
 import 'ui_tokens.dart';
+import 'firmware_screen.dart';
 import 'wan_screen.dart';
 import 'zapi_service.dart';
 
@@ -94,15 +95,12 @@ class _ManageScreenState extends State<ManageScreen> {
       'upnp': widget.service.probeUpnp,
       'firmware': widget.service.probeFirmware,
     };
-    // Sequential — six parallel XMPP opens trip the router's rate
-    // limit and we see nothing but SASL failures. Each probe gets
-    // 12 s, enough for a cold my/info rotation + SASL retry.
+    // One at a time. Requests also wait in the app-wide queue behind
+    // whatever the tabs are refreshing, so the budget has to cover
+    // that wait too; the transport has its own, tighter reply timeout.
+    const budget = Duration(seconds: 60);
     for (final e in probes.entries) {
       if (!mounted) return;
-      // WAN carries sub-objects and routinely takes ~20 s on cold calls.
-      final budget = e.key == 'wan'
-          ? const Duration(seconds: 25)
-          : const Duration(seconds: 12);
       try {
         final r = await e.value().timeout(budget);
         if (!mounted) return;
@@ -434,7 +432,11 @@ class _ManageScreenState extends State<ManageScreen> {
                 ? () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => WanScreen(
                         service: widget.service, initial: r!.body!)))
-                : () => _showRaw(title, r!.body!)),
+                : key == 'firmware'
+                    ? () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => FirmwareScreen(
+                            service: widget.service, initial: r!.body!)))
+                    : () => _showRaw(title, r!.body!)),
       ),
     );
   }

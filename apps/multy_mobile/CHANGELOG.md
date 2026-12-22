@@ -26,6 +26,9 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   Requests are queued app-wide, so tabs refreshing at the same time no
   longer invalidate each other's sign-in.
 
+- **All settings rows no longer time out while waiting their turn.**
+  The per-row budget now covers time spent in the request queue.
+
 ### Added
 - **Edit a DHCP reservation.** Tap a row (or the pencil) to change its
   address; the address is also editable when reserving.
@@ -35,6 +38,9 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 - **Signal rings on the Mesh map.** Distance from a mesh unit is now
   the signal reading, with labelled 75 / 50 / 25% rings; each device
   keeps a fixed direction, so filters no longer reshuffle the map.
+- **Firmware screen.** Shows the installed version of each unit and a
+  read-only "Check for updates" (the stock app's `on-line-check-rms`).
+  Installing firmware stays out of the app.
 - **Router names.** Routers show the cloud name (for example
   WSQ50-A3F8) instead of the raw JID, and a single router on the
   account is selected automatically after sign-in.
