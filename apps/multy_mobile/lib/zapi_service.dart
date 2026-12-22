@@ -392,6 +392,15 @@ extension ZapiFeatures on ZapiService {
     ];
   }
 
+  /// MACs of the WiFi clients attached to the main unit's own radios,
+  /// from `interfaces-state`. The client list never says which unit a
+  /// device is on, so this is the only hint: an online WiFi client that
+  /// is not in here is on an extender.
+  Future<Set<String>> fetchMainUnitStations() async {
+    return mainUnitStations(await getConfig(
+        'interfaces-state', 'urn:ietf:params:xml:ns:yang:ietf-interfaces'));
+  }
+
   /// RPC: reboot the main router. Returns when the router has acknowledged
   /// the request; the box will take ~60-90 s to come back.
   Future<void> rebootMainRouter() async {
@@ -1123,6 +1132,10 @@ class ConnectedDevice {
   final String meshModel;     // "WSQ50" / "WSQ20" / "", for unit entries
   final String representMac;  // AL-MAC of the mesh unit, matches clients' al-mac
 
+  /// The same device, attached to the mesh unit with this MAC.
+  ConnectedDevice onUnit(String unitMac) =>
+      ConnectedDevice.fromJson(toJson()..['al-mac'] = unitMac);
+
   bool get ethernet => connectionType == 'ethernet';
   bool get is5G => radioBand.toLowerCase().contains('5g');
   String get displayName {
@@ -1207,4 +1220,39 @@ class FirmwareOffer {
         version: (j['version'] ?? '').toString().trim(),
         releaseDate: (j['release-date'] ?? '').toString().trim(),
       );
+}
+
+/// Station MACs (lower-case) from an `interfaces-state` reply: every
+/// `if-ssid:client-list` entry of the main unit's SSID interfaces.
+Set<String> mainUnitStations(Map<String, dynamic> ifState) {
+  final out = <String>{};
+  for (final i in (ifState['interface'] as List?) ?? const []) {
+    if (i is! Map) continue;
+    for (final c in (i['if-ssid:client-list'] as List?) ?? const []) {
+      if (c is! Map) continue;
+      final mac = c['if-ssid:macaddress']?.toString().toLowerCase() ?? '';
+      if (mac.isNotEmpty) out.add(mac);
+    }
+  }
+  return out;
+}
+
+/// Marks the online WiFi clients the main unit does not list as its own
+/// stations as attached to the extender [extenderMac]. Only sound with
+/// one extender; with more, nothing says which one a client is on.
+List<ConnectedDevice> assignToExtender(List<ConnectedDevice> devices,
+    Set<String> mainStations, String extenderMac) {
+  // An empty list more likely means the router did not report it than
+  // that every client is on the extender.
+  if (mainStations.isEmpty || extenderMac.isEmpty) return devices;
+  return [
+    for (final d in devices)
+      d.online &&
+              !d.ethernet &&
+              !d.isMeshUnit &&
+              d.alMac.isEmpty &&
+              !mainStations.contains(d.mac.toLowerCase())
+          ? d.onUnit(extenderMac)
+          : d
+  ];
 }

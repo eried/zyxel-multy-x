@@ -142,7 +142,14 @@ class _MeshScreenState extends State<MeshScreen> {
       final extModels =
           await widget.service.fetchExtenders(mainRouterModel: sys.model);
       if (!mounted) return;
-      final devs = await widget.service.fetchNetworkDevices();
+      var devs = await widget.service.fetchNetworkDevices();
+      if (!mounted) return;
+      // Which WiFi clients sit on the main unit itself. A failure only
+      // costs the grouping, so it is not an error.
+      var mainStations = const <String>{};
+      try {
+        mainStations = await widget.service.fetchMainUnitStations();
+      } catch (_) {}
       if (!mounted) return;
 
       // Topology recovery:
@@ -175,6 +182,24 @@ class _MeshScreenState extends State<MeshScreen> {
             backhaulRssi: extModels[i].backhaulRssi,
           ),
       ];
+
+      // This firmware leaves al-mac empty, so with a single extender
+      // its clients are the online WiFi ones the main unit does not
+      // list as its own stations.
+      if (ext.length == 1 && byAl.isEmpty) {
+        var mac = ext.first.mac;
+        if (mac.isEmpty) {
+          for (final d in devs) {
+            if (d.isMeshUnit) mac = d.mac.toLowerCase();
+          }
+        }
+        if (mac.isEmpty) mac = 'extender';
+        ext[0] = MeshNode(
+            model: ext.first.model,
+            mac: mac,
+            backhaulRssi: ext.first.backhaulRssi);
+        devs = assignToExtender(devs, mainStations, mac);
+      }
 
       // Mesh units can also appear in network-devices (as "Repeater"
       // or a Zyxel entry). Hide those from the client list to avoid
