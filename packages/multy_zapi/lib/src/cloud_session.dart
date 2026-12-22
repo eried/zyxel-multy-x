@@ -82,6 +82,26 @@ class CloudSession {
     }
   }
 
+  /// Fetch fresh account info (which rotates the XMPP credentials) and
+  /// store it on the session. An access token that has expired, or that
+  /// the cloud rejects with 401, is swapped once with the saved refresh
+  /// token first. The caller persists the session.
+  Future<CloudAccountInfo> refreshAccount(ZyxelCloudAuth auth) async {
+    Future<CloudAccountInfo> fetch() => auth.fetchAccountInfo(
+        accessToken: tokens.accessToken, uuid: uuid);
+    if (tokens.isExpired) {
+      tokens = await auth.refresh(tokens.refreshToken);
+      return account = await fetch();
+    }
+    try {
+      return account = await fetch();
+    } on CloudAuthError catch (e) {
+      if (e.httpStatus != 401) rethrow;
+      tokens = await auth.refresh(tokens.refreshToken);
+      return account = await fetch();
+    }
+  }
+
   /// Refresh the access token if it's close to expiring, and if that invalidates
   /// the XMPP credentials, refetch account info too.
   Future<void> ensureFresh(ZyxelCloudAuth auth) async {

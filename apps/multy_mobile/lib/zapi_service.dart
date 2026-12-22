@@ -55,27 +55,6 @@ class ZapiService {
     return File('${dir.path}/multy_session.json');
   }
 
-  // The access token expires. Swap it for a new one with the
-  // saved refresh token when it has expired (or the cloud says 401)
-  // instead of leaving every screen stuck on "Access Token Expired".
-  Future<CloudAccountInfo> _fetchAccountRefreshing(ZyxelCloudAuth auth) async {
-    Future<CloudAccountInfo> fetch() => auth.fetchAccountInfo(
-          accessToken: session.tokens.accessToken,
-          uuid: session.uuid,
-        );
-    if (session.tokens.isExpired) {
-      session.tokens = await auth.refresh(session.tokens.refreshToken);
-      return fetch();
-    }
-    try {
-      return await fetch();
-    } on CloudAuthError catch (e) {
-      if (e.httpStatus != 401) rethrow;
-      session.tokens = await auth.refresh(session.tokens.refreshToken);
-      return fetch();
-    }
-  }
-
   Future<ZapiTransport> _openTransport() async {
     final override = transportOverride;
     if (override != null) return override();
@@ -109,11 +88,11 @@ class ZapiService {
     final auth = ZyxelCloudAuth();
     final CloudAccountInfo account;
     try {
-      account = await _fetchAccountRefreshing(auth);
+      // Also renews an expired access token with the refresh token.
+      account = await session.refreshAccount(auth);
     } finally {
       auth.close();
     }
-    session.account = account;
     await session.save(file: await _sessionFile());
     return NativeXmppTransport(
       username: account.xmppJid.split('@').first,
