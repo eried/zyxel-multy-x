@@ -17,4 +17,25 @@ void main() {
     expect(routerErrorHeadline(StateError('boom')),
         'Something went wrong talking to the router.');
   });
+
+  test('a dropped connection is named, and a write says it may have landed',
+      () {
+    const lost = 'ZapiTransportError(native XMPP failed: no data_model in '
+        "reply: <presence from='a@b/c'/>)";
+    expect(answerWasLost(lost), isTrue);
+    expect(routerErrorHeadline(lost),
+        'The connection dropped before the router answered.');
+    expect(
+        failureMessage("Couldn't save", lost),
+        "Couldn't save. The connection dropped before the router answered. "
+        'It may still have gone through, refresh to check.');
+    expect(answerWasLost('native XMPP failed: Software caused connection abort'),
+        isTrue);
+    expect(answerWasLost('router error 4991'), isFalse);
+  });
+
+  test('no internet is said plainly', () {
+    expect(routerErrorHeadline("SocketException: Failed host lookup: 'x'"),
+        'No internet connection.');
+  });
 }

@@ -23,6 +23,10 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 - **DNS save showed an error although it was saved.** The router
   restarts its internet connection to apply new DNS servers. The app
   now waits for it to come back and reads the setting to confirm.
+- **Clearer messages when the connection drops.** A save whose answer
+  was lost now says the connection dropped and that the change may
+  still have gone through, and being offline says "No internet
+  connection" instead of "Something went wrong".
 - **DNS save is now a merge.** It was sent as a `replace` of the WAN
   entry carrying only the DNS block, which risked dropping the other
   internet settings. Only the DNS fields are touched now.

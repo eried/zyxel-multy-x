@@ -2427,14 +2427,7 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
   /// usually landed, so that is "unknown", not "failed": the list is
   /// re-read until it shows the change or the wait runs out.
   static bool _replyLost(Object e) {
-    final s = e.toString().toLowerCase();
-    return s.contains('no data_model in reply') ||
-        s.contains('timeoutexception') ||
-        s.contains('connection reset') ||
-        s.contains('connection abort') ||
-        s.contains('broken pipe') ||
-        s.contains('socket closed') ||
-        s.contains('socket is closed');
+    return answerWasLost(e) || e is TimeoutException;
   }
 
   /// Sends one rule change. Returns false when the router answered,

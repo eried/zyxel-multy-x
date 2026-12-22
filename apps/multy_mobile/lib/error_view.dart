@@ -13,9 +13,26 @@ import 'package:flutter/services.dart';
 /// One plain sentence for a failed router request. Used by the full
 /// error view and by snackbars, so a failed save never shows a raw
 /// exception.
+/// True when the connection went away after the request was sent, so
+/// the router may have acted on it without the app hearing back. Common
+/// after writes that make the router reload its network settings.
+bool answerWasLost(Object error) {
+  final e = error.toString().toLowerCase();
+  return e.contains('no data_model in reply') ||
+      e.contains('connection reset') ||
+      e.contains('connection abort') ||
+      e.contains('broken pipe') ||
+      e.contains('socket closed') ||
+      e.contains('socket is closed');
+}
+
 String routerErrorHeadline(Object error) {
   final raw = error.toString();
   final e = raw.toLowerCase();
+  if (e.contains('failed host lookup') ||
+      e.contains('unable to resolve host')) {
+    return 'No internet connection.';
+  }
   if (e.contains('failed to connect') ||
       e.contains('sockettimeout') ||
       e.contains('connection refused') ||
@@ -26,6 +43,9 @@ String routerErrorHeadline(Object error) {
       e.contains('sasl') ||
       e.contains('not-authorized')) {
     return 'Router refused the login.';
+  }
+  if (answerWasLost(error)) {
+    return 'The connection dropped before the router answered.';
   }
   if (e.contains('timeout')) {
     return 'Router took too long to answer.';
@@ -43,7 +63,10 @@ String failureMessage(String what, Object error) {
   // The snackbar stays short; the full text goes to the log for bug
   // reports.
   debugPrint('[error] $what: $error');
-  return '$what. ${routerErrorHeadline(error)}';
+  final lost = answerWasLost(error)
+      ? ' It may still have gone through, refresh to check.'
+      : '';
+  return '$what. ${routerErrorHeadline(error)}$lost';
 }
 
 class RouterErrorView extends StatelessWidget {
