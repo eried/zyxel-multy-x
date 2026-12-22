@@ -465,6 +465,15 @@ extension ZapiFeatures on ZapiService {
         {'enable-firewall': enabled});
   }
 
+  /// Turn UPnP on or off. Same shape as the stock app's Settings
+  /// switch (`C3276gY.m6927t`): edit-config on `top` in the upnp
+  /// namespace carrying only `enabled`.
+  Future<void> setUpnpEnabled(bool enabled) async {
+    await editConfig('top',
+        'urn:zyxel:cpe:applications:zyxel-applications-upnp',
+        {'enabled': enabled});
+  }
+
   // ─── Firmware upgrade — read side only ────────────────────────────
   // The read RPCs below are safe to call from any screen. The write
   // RPCs (on-line-download, on-line-upgrade, on-line-cancel) are

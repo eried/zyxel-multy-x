@@ -213,6 +213,17 @@ void main() {
         'system-devices-state');
   });
 
+  test('setUpnpEnabled edits only `enabled` on the upnp top node', () async {
+    final t = _CapturingTransport();
+    await _mkService(t).setUpnpEnabled(false);
+    final rpc = t.sent.single['rpc'] as Map;
+    expect(rpc['operation'], 'edit-config');
+    final cfg = ((rpc['params'] as Map)['config'] as List).single as Map;
+    expect(cfg['root'], 'top');
+    expect(cfg['xmlns'], 'urn:zyxel:cpe:applications:zyxel-applications-upnp');
+    expect(cfg['top'], {'enabled': false});
+  });
+
   group('WAN DNS write', () {
     Map<String, dynamic> wanEntry(_ScriptedTransport t) {
       final rpc = t.sent.single['rpc'] as Map<String, dynamic>;

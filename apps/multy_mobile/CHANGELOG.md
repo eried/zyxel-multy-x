@@ -41,6 +41,8 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 - **Firmware screen.** Shows the installed version of each unit and a
   read-only "Check for updates" (the stock app's `on-line-check-rms`).
   Installing firmware stays out of the app.
+- **UPnP switch** in All settings, showing whether UPnP is on and
+  letting you turn it on or off (asks first).
 - **Router names.** Routers show the cloud name (for example
   WSQ50-A3F8) instead of the raw JID, and a single router on the
   account is selected automatically after sign-in.

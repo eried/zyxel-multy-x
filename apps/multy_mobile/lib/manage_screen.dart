@@ -148,9 +148,7 @@ class _ManageScreenState extends State<ManageScreen> {
                     ok: 'Configured', missing: 'Not configured')),
             _tile('wan', Icons.cable, 'Internet (WAN)',
                 _wanSubtitle(_results['wan'])),
-            _tile('upnp', Icons.swap_vert, 'UPnP',
-                _resultSubtitle(_results['upnp'],
-                    ok: 'Available', missing: 'Not exposed')),
+            _upnpTile(),
             _tile('firmware', Icons.system_update, 'Firmware',
                 _firmwareSubtitle(_results['firmware'])),
             Card(
@@ -297,6 +295,92 @@ class _ManageScreenState extends State<ManageScreen> {
   }
 
   bool _firewallBusy = false;
+  bool _upnpBusy = false;
+
+  Widget _upnpTile() {
+    final r = _results['upnp'];
+    final ok = r?.ok == true;
+    final on = ok ? r!.body!['enabled'] : null;
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      child: ListTile(
+        leading: Icon(Icons.swap_vert,
+            color: ok ? cs.primary : AppPalette.offline),
+        title: const Text('UPnP'),
+        subtitle: Text(
+            r == null
+                ? 'Checking…'
+                : !ok
+                    ? 'Not exposed'
+                    : on == true
+                        ? 'On - devices can open their own ports'
+                        : on == false
+                            ? 'Off'
+                            : 'Available',
+            style: TextStyle(
+                color: ok ? null : cs.onSurfaceVariant, fontSize: 12)),
+        trailing: r == null
+            ? const SizedBox(
+                width: 20, height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : (on is bool
+                ? Switch(
+                    value: on,
+                    onChanged: _upnpBusy ? null : _toggleUpnp,
+                  )
+                : Icon(Icons.block, color: cs.onSurfaceVariant, size: 20)),
+      ),
+    );
+  }
+
+  Future<void> _toggleUpnp(bool next) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(next ? 'Turn UPnP on?' : 'Turn UPnP off?'),
+        content: Text(next
+            ? 'Devices on your network will be able to open ports on the '
+                'router by themselves. Game consoles and some apps rely '
+                'on this.'
+            : 'Devices will no longer be able to open ports by '
+                'themselves. Online games and some apps may stop '
+                'connecting until you turn it back on.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(next ? 'Turn on' : 'Turn off')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _upnpBusy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.service.setUpnpEnabled(next);
+      await Future.delayed(const Duration(milliseconds: 1500));
+      final fresh = await widget.service.probeUpnp();
+      if (!mounted) return;
+      setState(() {
+        _upnpBusy = false;
+        _results['upnp'] =
+            _ProbeResult(ok: fresh != null, body: fresh, error: null);
+      });
+      messenger.showSnackBar(SnackBar(
+        content: Text(fresh?['enabled'] == next
+            ? (next ? 'UPnP turned on' : 'UPnP turned off')
+            : 'The router accepted the change but UPnP still reads '
+                '${fresh?['enabled'] == true ? 'on' : 'off'}.'),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _upnpBusy = false);
+      messenger.showSnackBar(
+          SnackBar(content: Text('UPnP change failed: $e')));
+    }
+  }
   bool _exporting = false;
 
   /// Serialise everything we already probed to a JSON file in the app's
