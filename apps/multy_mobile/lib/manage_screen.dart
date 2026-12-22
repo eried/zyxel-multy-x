@@ -238,7 +238,7 @@ class _ManageScreenState extends State<ManageScreen> {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.info_outline),
-                title: const Text('About OpenMulty'),
+                title: const Text('About Open Multy'),
                 subtitle: Text(
                   'Open-source client for Zyxel Multy. Tap to view on GitHub.',
                   style: TextStyle(

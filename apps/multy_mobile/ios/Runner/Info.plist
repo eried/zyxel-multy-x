@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>OpenMulty</string>
+	<string>Open Multy</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,9 +15,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>OpenMulty</string>
+	<string>Open Multy</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>OpenMulty scans your local network to find your Zyxel Multy router.</string>
+	<string>Open Multy scans your local network to find your Zyxel Multy router.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_http._tcp</string>

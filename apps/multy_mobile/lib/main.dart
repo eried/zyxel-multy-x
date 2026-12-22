@@ -37,7 +37,7 @@ class MultyApp extends StatelessWidget {
     // (dark follows automatically on Android 10+ / iOS 13+).
     const seed = Color(0xFF3B82F6);
     return MaterialApp(
-      title: 'OpenMulty',
+      title: 'Open Multy',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: seed),
         useMaterial3: true,
@@ -372,7 +372,7 @@ class _HomeShellState extends State<HomeShell> {
     if (jid == null) {
       return Scaffold(
         appBar: AppBar(
-          title: const Text('OpenMulty'),
+          title: const Text('Open Multy'),
           actions: [
             IconButton(
                 onPressed: widget.onLogout, icon: const Icon(Icons.logout)),
@@ -398,17 +398,21 @@ class _HomeShellState extends State<HomeShell> {
     }
 
     final service = ZapiService(session: widget.session, routerJid: jid);
+    // Keyed by router so a switch remounts each tab: it then shows that
+    // router's own cached snapshot and refetches, instead of keeping the
+    // previous router's data on screen.
     final screens = <Widget>[
       SiteScreen(
+        key: ValueKey('site:$jid'),
         service: service,
         currentJid: jid,
         onSwitchRouter: _switchRouter,
         onAddRouter: _promptRouterJid,
         onLogout: widget.onLogout,
       ),
-      MeshScreen(service: service),
-      DevicesScreen(service: service),
-      WifiScreen(service: service),
+      MeshScreen(key: ValueKey('mesh:$jid'), service: service),
+      DevicesScreen(key: ValueKey('devices:$jid'), service: service),
+      WifiScreen(key: ValueKey('wifi:$jid'), service: service),
     ];
     return Scaffold(
       key: _scaffoldKey,

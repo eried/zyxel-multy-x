@@ -45,8 +45,10 @@ flutter_launcher_icons:
   remove_alpha_ios: true
   image_path: "tool/icon_1024.png"
   min_sdk_android: 21
-  # No adaptive_icon_background / foreground: the user wants the ring
-  # with no cream tile behind it. Only the legacy icon is generated,
-  # whose PNG has a transparent background, so modern Android launchers
-  # composite the ring over their own backdrop and iOS keeps the ring
-  # on the opaque white tile iOS requires anyway.
+  # Adaptive icon on a plain white tile, like the stock Multy icon. With
+  # only a legacy PNG the launcher shrinks the mark into its own white
+  # circle and the ring ends up tiny. The 16% inset puts the ring's outer
+  # edge at about 92% of the launcher's mask radius.
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "tool/icon_1024.png"
+  adaptive_icon_foreground_inset: 16

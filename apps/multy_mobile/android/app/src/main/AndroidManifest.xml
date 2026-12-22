@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Flutter only injects INTERNET into the debug/profile manifests;
+         without it here a release build fails every host lookup. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="OpenMulty"
+        android:label="Open Multy"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

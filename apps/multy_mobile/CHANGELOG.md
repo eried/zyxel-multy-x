@@ -6,6 +6,20 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 
 ## Unreleased
 
+### Fixed
+- **Release builds could not reach the network.** The main Android
+  manifest had no `INTERNET` permission (Flutter only adds it to debug
+  builds), so sign-in failed with "Failed host lookup".
+- **Expired sign-in is renewed automatically.** An expired access token
+  is now swapped with the saved refresh token instead of every screen
+  failing with "Access Token Expired".
+- **Switching router shows that router's data at once** instead of the
+  previous router's cards.
+
+### Changed
+- App is now named **Open Multy**, and the Android launcher icon is an
+  adaptive icon on white so the ring fills the tile.
+
 ### Added
 - **Disk cache for Site, Mesh, Devices and WiFi.** Each of those
   screens now hydrates from a per-router JSON snapshot on cold start,
