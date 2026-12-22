@@ -52,6 +52,12 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   WSQ50-A3F8) instead of the raw JID, and a single router on the
   account is selected automatically after sign-in.
 
+### Removed
+
+- **Traffic / QoS and Dynamic DNS rows** in All settings. The Multy X
+  refuses both (error 2477) and the stock app never offered them, so
+  they only added two slow, always-blocked rows.
+
 ### Changed
 - **Router requests are about three times faster on Android.** The
   app keeps one connection to the router open for follow-up requests
@@ -105,6 +111,12 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 - **Dark theme**. A second `ThemeData` seeded from the ring colour
   (#3B82F6); `themeMode: system` means the app now follows the OS
   dark-mode switch on Android 10+ / iOS 13+.
+
+### Removed
+
+- **Traffic / QoS and Dynamic DNS rows** in All settings. The Multy X
+  refuses both (error 2477) and the stock app never offered them, so
+  they only added two slow, always-blocked rows.
 
 ### Changed
 - Login-screen heading is now the painted icon (160 px) instead of

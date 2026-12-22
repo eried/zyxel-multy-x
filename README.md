@@ -37,8 +37,8 @@ See [`apps/multy_mobile/CHANGELOG.md`](apps/multy_mobile/CHANGELOG.md).
 - DHCP reservations CRUD, port-forward rules CRUD.
 - Parental control: block or unblock a device by MAC.
 - Firewall master toggle, reboot.
-- All-settings probe: firewall / QoS / parental / DDNS / WAN / UPnP /
-  firmware, each shown with its status and raw JSON on tap.
+- All-settings probe: firewall / AiShield / WAN / UPnP /
+  firmware, each shown with its status and a readable screen on tap.
 - Export a JSON snapshot of every probed module.
 - **Offline-friendly:** Site, Mesh, Devices and WiFi each cache their
   last snapshot per router and paint instantly on cold open, with a

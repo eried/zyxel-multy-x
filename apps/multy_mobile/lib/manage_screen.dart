@@ -87,11 +87,11 @@ class _ManageScreenState extends State<ManageScreen> {
       _loading = true;
       _results.clear();
     });
+    // No QoS or dynamic DNS here: the Multy X answers error 2477 for
+    // both, and the stock app has no screen for either.
     final probes = <String, Future<Map<String, dynamic>?> Function()>{
       'firewall': widget.service.probeFirewall,
-      'qos': widget.service.probeQos,
       'parental': widget.service.probeParentalControl,
-      'ddns': widget.service.probeDdns,
       'wan': widget.service.probeWanStatus,
       'upnp': widget.service.probeUpnp,
       'firmware': widget.service.probeFirmware,
@@ -136,12 +136,8 @@ class _ManageScreenState extends State<ManageScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             _firewallTile(),
-            _tile('qos', Icons.network_check, 'Traffic / QoS',
-                _resultSubtitle(_results['qos'], ok: 'Configured')),
             _tile('parental', Icons.verified_user_outlined,
                 'AiShield security', _securitySubtitle(_results['parental'])),
-            _tile('ddns', Icons.public, 'Dynamic DNS',
-                _resultSubtitle(_results['ddns'], ok: 'Configured')),
             _tile('wan', Icons.cable, 'Internet (WAN)',
                 _wanSubtitle(_results['wan'])),
             _upnpTile(),
@@ -187,7 +183,8 @@ class _ManageScreenState extends State<ManageScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            Padding(
+            if (_results.values.any((r) => !r.ok))
+              Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
               child: Text(
                 'A row with a blocked icon is something this router did not '
@@ -563,12 +560,6 @@ class _ManageScreenState extends State<ManageScreen> {
       return count > 1 ? '$top · ${count - 1} extender${count == 2 ? '' : 's'}' : top;
     }
     return count > 0 ? '$count device${count == 1 ? '' : 's'}' : 'Available';
-  }
-
-  String _resultSubtitle(_ProbeResult? r, {required String ok}) {
-    if (r == null) return 'Checking…';
-    if (!r.ok) return unavailableReason(r.error);
-    return ok;
   }
 
   String _securitySubtitle(_ProbeResult? r) {

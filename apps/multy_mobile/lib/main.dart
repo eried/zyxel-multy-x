@@ -904,7 +904,7 @@ class _SiteScreenState extends State<SiteScreen> {
               child: ListTile(
                 leading: const Icon(Icons.tune),
                 title: const Text('All settings'),
-                subtitle: const Text('Firewall, QoS, WAN, DDNS, UPnP'),
+                subtitle: const Text('Firewall, internet, UPnP, firmware'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => ManageScreen(service: widget.service))),
