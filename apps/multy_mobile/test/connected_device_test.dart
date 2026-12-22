@@ -145,5 +145,23 @@ void main() {
       expect(round.manufacturer, 'Apple');
       expect(round.meshRole, isEmpty);
     });
+    test('the extender listed among the clients counts as a mesh unit', () {
+      final unit = _parse({
+        'id': 'aa:bb:cc:00:00:ec',
+        'alive-status': true,
+        'device-name': 'Repeater',
+        'host-name': 'WSQ20',
+        'device-type': 'l2-device',
+        'connection-type': 'wifi',
+      });
+      final client = _parse({
+        'id': '11:22:33:44:55:66',
+        'alive-status': true,
+        'device-type': 'client',
+      });
+      expect(unit.isMeshUnit, isTrue);
+      expect(_parse(unit.toJson()).isMeshUnit, isTrue);
+      expect(client.isMeshUnit, isFalse);
+    });
   });
 }

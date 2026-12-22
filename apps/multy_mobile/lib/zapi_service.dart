@@ -1092,7 +1092,9 @@ class ConnectedDevice {
     this.representMac = '',
   });
 
-  bool get isMeshUnit => meshRole.isNotEmpty;
+  /// True for an entry that is one of the mesh units themselves. The
+  /// WSQ50 lists its extender among the clients as an `l2-device`.
+  bool get isMeshUnit => meshRole.isNotEmpty || deviceType == 'l2-device';
   final bool online;
   final String name;
   final String hostName;

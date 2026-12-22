@@ -186,7 +186,8 @@ class _MeshScreenState extends State<MeshScreen> {
         ...ext.map((e) => e.mac.toLowerCase()),
       };
       final clients = devs
-          .where((d) => !meshMacs.contains(d.mac.toLowerCase()))
+          .where((d) =>
+              !d.isMeshUnit && !meshMacs.contains(d.mac.toLowerCase()))
           .toList();
 
       if (!mounted) return;
