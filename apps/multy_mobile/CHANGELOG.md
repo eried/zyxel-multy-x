@@ -46,6 +46,11 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   account is selected automatically after sign-in.
 
 ### Changed
+- **Router requests are about three times faster on Android.** The
+  app keeps one connection to the router open for follow-up requests
+  (closed after 45 s idle) and reuses its sign-in tokens for up to
+  40 s instead of renewing them every time. A typical request went
+  from about 6 s to about 2 s.
 - App is now named **Open Multy**, and the Android launcher icon is an
   adaptive icon on white so the ring fills the tile.
 

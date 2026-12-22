@@ -67,6 +67,7 @@ class NativeXmppTransport implements ZapiTransport {
 
   @override
   Future<void> close() async {
-    // Native side closes the socket after each call.
+    // The native side owns the socket: it keeps one stream open for
+    // follow-up requests and closes it after a short idle period.
   }
 }

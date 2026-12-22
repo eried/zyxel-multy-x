@@ -55,6 +55,20 @@ class ZapiService {
     return File('${dir.path}/multy_session.json');
   }
 
+  /// How long one set of rotated cloud tokens is reused.
+  static const accountReuse = Duration(seconds: 40);
+  static CloudSession? _accountFor;
+  static DateTime? _accountAt;
+
+  static CloudAccountInfo? _recentAccount(CloudSession session) {
+    final at = _accountAt;
+    if (at == null || !identical(_accountFor, session)) return null;
+    if (DateTime.now().difference(at) > accountReuse) return null;
+    return session.account;
+  }
+
+  static void _forgetAccount() => _accountAt = null;
+
   Future<ZapiTransport> _openTransport() async {
     final override = transportOverride;
     if (override != null) return override();
@@ -85,15 +99,23 @@ class ZapiService {
     // Zyxel rotates both xmpp password and authentication_token on every
     // /api/v1/my/info call, and the router validates against the live
     // tokens — refresh before every request.
-    final auth = ZyxelCloudAuth();
-    final CloudAccountInfo account;
-    try {
-      // Also renews an expired access token with the refresh token.
-      account = await session.refreshAccount(auth);
-    } finally {
-      auth.close();
+    // ...but not more often than needed: the tokens stay valid until
+    // the next my/info call, so a burst of requests shares one set.
+    // Anything that fails drops them (see [_sendNow]), which also
+    // covers another phone or the stock app rotating them under us.
+    var account = _recentAccount(session);
+    if (account == null) {
+      final auth = ZyxelCloudAuth();
+      try {
+        // Also renews an expired access token with the refresh token.
+        account = await session.refreshAccount(auth);
+      } finally {
+        auth.close();
+      }
+      await session.save(file: await _sessionFile());
+      _accountFor = session;
+      _accountAt = DateTime.now();
     }
-    await session.save(file: await _sessionFile());
     return NativeXmppTransport(
       username: account.xmppJid.split('@').first,
       password: account.xmppPassword,
@@ -225,12 +247,16 @@ class ZapiService {
     // the router and a blind resend duplicates it. This is why
     // add-rule and friends used to create two records per tap.
     for (var attempt = 0; attempt < 3; attempt++) {
+      final sw = Stopwatch()..start();
       final t = await _openTransport();
+      final authMs = sw.elapsedMilliseconds;
       try {
         final reply = await t.send(body);
+        debugPrint('[zapi] auth ${authMs}ms, total ${sw.elapsedMilliseconds}ms');
         connectivity.value = ConnectivityState(lastOkAt: DateTime.now());
         return reply;
       } catch (e) {
+        _forgetAccount();
         final s = e.toString();
         final isAuthFailure = s.contains('not-authorized') ||
             s.contains('SASL failed');
@@ -259,6 +285,7 @@ class ZapiService {
     if (rr is! Map) throw ZapiTransportError('no rpc-reply: $reply');
     final err = rr['rpc-error'];
     if (err is Map) {
+      _forgetAccount();
       final code = (err['error-message'] as Map?)?['text']?.toString() ?? '?';
       throw ZapiTransportError('router error $code: $err');
     }

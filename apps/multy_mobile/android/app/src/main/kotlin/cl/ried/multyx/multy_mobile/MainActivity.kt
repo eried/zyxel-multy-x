@@ -150,16 +150,61 @@ private fun xmlEscape(s: String) = s
     .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     .replace("\"", "&quot;")
 
-private fun sendZapi(
+// One signed-in XMPP stream, kept open between requests. Opening one
+// costs about 2 s (TCP, STARTTLS, SASL, bind) against roughly 3 s for
+// the router's own answer, so screens that ask several things in a
+// row get noticeably faster when they share it.
+private class XmppConn(
+    val key: String,
+    val socket: Socket,
+    val tin: java.io.InputStream,
+    val tout: java.io.OutputStream,
+) {
+    var lastUsed = System.currentTimeMillis()
+    fun close() {
+        try { tout.write("</stream:stream>".toByteArray()); tout.flush() } catch (_: Throwable) {}
+        try { socket.close() } catch (_: Throwable) {}
+    }
+}
+
+private const val IDLE_CLOSE_MS = 45_000L
+private val connLock = Any()
+private var liveConn: XmppConn? = null
+private val idleHandler = Handler(Looper.getMainLooper())
+private val idleClose = Runnable {
+    Thread {
+        synchronized(connLock) {
+            val c = liveConn
+            if (c != null && System.currentTimeMillis() - c.lastUsed >= IDLE_CLOSE_MS) {
+                c.close(); liveConn = null
+            }
+        }
+    }.start()
+}
+
+private fun dropConn() {
+    liveConn?.close()
+    liveConn = null
+}
+
+/// True when the server still answers on [c]. Any reply to the ping,
+/// result or error, proves the stream is alive; this also swallows
+/// stanzas (presence, router chatter) that arrived while it sat idle.
+private fun alive(c: XmppConn): Boolean = try {
+    val id = "p-${UUID.randomUUID().toString().take(8)}"
+    c.tout.write("<iq id='$id' type='get'><ping xmlns='urn:xmpp:ping'/></iq>".toByteArray())
+    c.tout.flush()
+    val got = drain(c.tin, id.toByteArray(), 2_500).toString(Charsets.UTF_8)
+    got.contains(id)
+} catch (_: Throwable) { false }
+
+private fun openConn(
+    key: String,
     xmppUser: String,
     xmppPassword: String,
-    routerJid: String,
-    authToken: String,
-    cloudId: String,
-    zapiJson: String,
     mockHost: String?,
     mockPort: Int?,
-): String {
+): XmppConn {
     val host = mockHost ?: HOST
     val port = mockPort ?: PORT
     val useTls = mockHost == null
@@ -167,9 +212,9 @@ private fun sendZapi(
     val addr: InetAddress = InetAddress.getAllByName(host).firstOrNull { it is Inet4Address }
         ?: InetAddress.getByName(host)
     val plain = Socket()
-    plain.connect(java.net.InetSocketAddress(addr, port), 10_000)
-    plain.soTimeout = 15_000
     try {
+        plain.connect(java.net.InetSocketAddress(addr, port), 10_000)
+        plain.soTimeout = 15_000
         val out = plain.getOutputStream()
         val inp = plain.getInputStream()
 
@@ -228,7 +273,39 @@ private fun sendZapi(
         drain(tin, "id='s1'".toByteArray(), 5_000)
         tout.write("<presence/>".toByteArray()); tout.flush()
         Thread.sleep(300)
+        return XmppConn(key, plain, tin, tout)
+    } catch (e: Throwable) {
+        try { plain.close() } catch (_: Throwable) {}
+        throw e
+    }
+}
 
+private fun sendZapi(
+    xmppUser: String,
+    xmppPassword: String,
+    routerJid: String,
+    authToken: String,
+    cloudId: String,
+    zapiJson: String,
+    mockHost: String?,
+    mockPort: Int?,
+): String = synchronized(connLock) {
+    val t0 = System.currentTimeMillis()
+    val key = "$xmppUser@${mockHost ?: HOST}:${mockPort ?: PORT}"
+    var conn = liveConn
+    // Reuse only a stream that has just proven it is alive. A request
+    // written to a dead socket would leave us not knowing whether the
+    // router got it, and writes must never be sent twice.
+    val reused = conn != null && conn.key == key &&
+        t0 - conn.lastUsed < IDLE_CLOSE_MS && alive(conn)
+    if (!reused) {
+        dropConn()
+        conn = openConn(key, xmppUser, xmppPassword, mockHost, mockPort)
+        liveConn = conn
+    }
+    val c = conn!!
+    val tReady = System.currentTimeMillis() - t0
+    try {
         val thread = "t-${UUID.randomUUID().toString().take(10)}"
         val msg = (
             "<message to='${xmlEscape(routerJid)}' type='normal' xml:lang='en'>" +
@@ -244,23 +321,27 @@ private fun sendZapi(
                 "<field type='hidden' var='number'><value>1</value></field>" +
                 "</x></message>"
         ).toByteArray()
-        tout.write(msg); tout.flush()
+        c.tout.write(msg); c.tout.flush()
 
         // Reply timeout 60 s and reads past non-reply stanzas (presence,
         // router-originated messages). Port-forward and firewall writes
         // reload iptables and routinely take > 30 s to come back.
-        val reply = drainForDataModel(tin, 60_000).toString(Charsets.UTF_8)
+        val reply = drainForDataModel(c.tin, 60_000).toString(Charsets.UTF_8)
         val m = Regex("var=['\"]data_model['\"]\\s*>\\s*<value>(.*?)</value>",
             RegexOption.DOT_MATCHES_ALL).find(reply)
             ?: throw IllegalStateException(
                 "no data_model in reply: " + reply.take(600))
         val raw = m.groupValues[1].trim()
-        try {
-            tout.write("</stream:stream>".toByteArray()); tout.flush()
-        } catch (_: Throwable) {}
-        return htmlUnescape(raw)
-    } finally {
-        try { plain.close() } catch (_: Throwable) {}
+        c.lastUsed = System.currentTimeMillis()
+        idleHandler.removeCallbacks(idleClose)
+        idleHandler.postDelayed(idleClose, IDLE_CLOSE_MS + 500)
+        android.util.Log.i("OpenMultyXmpp",
+            "timing ms: ${if (reused) "reused" else "opened"}=$tReady reply=${c.lastUsed - t0}")
+        htmlUnescape(raw)
+    } catch (e: Throwable) {
+        // Whatever went wrong, the stream may hold half a reply: never reuse it.
+        dropConn()
+        throw e
     }
 }
 
