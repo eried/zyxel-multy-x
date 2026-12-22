@@ -37,6 +37,15 @@ class NativeXmppTransport implements ZapiTransport {
 
   static const _ch = MethodChannel('cl.ried.multyx/xmpp');
 
+  /// Stop waiting for the request in flight by closing its socket. The
+  /// request may already have reached the router. A no-op where there
+  /// is no native bridge (tests, desktop).
+  static Future<void> abortInFlight() async {
+    try {
+      await _ch.invokeMethod<void>('abort');
+    } catch (_) {}
+  }
+
   @override
   Future<Map<String, dynamic>> send(Map<String, dynamic> body) async {
     final String raw;

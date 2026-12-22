@@ -48,6 +48,15 @@ class MainActivity : FlutterActivity() {
                         }
                     }.start()
                 }
+                // Give up on the request in flight: closing the socket
+                // makes its blocked read fail at once. Used when a write
+                // is known to cut its own connection (a NAT reload).
+                "abort" -> {
+                    Thread {
+                        try { liveConn?.socket?.close() } catch (_: Throwable) {}
+                    }.start()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -169,7 +178,7 @@ private class XmppConn(
 
 private const val IDLE_CLOSE_MS = 45_000L
 private val connLock = Any()
-private var liveConn: XmppConn? = null
+@Volatile private var liveConn: XmppConn? = null
 private val idleHandler = Handler(Looper.getMainLooper())
 private val idleClose = Runnable {
     Thread {

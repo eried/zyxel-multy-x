@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'error_view.dart';
 import 'zapi_service.dart';
 
+/// Gap between reads while waiting for the router to apply a change.
+Duration wanSettleDelay = const Duration(seconds: 6);
+
 /// Parsed view of the first entry in the router's `wan.wan-settings[]`.
 class WanInfo {
   WanInfo({
@@ -118,26 +121,55 @@ class _WanScreenState extends State<WanScreen> {
       builder: (_) => _DnsDialog(info: info),
     );
     if (result == null || !mounted) return;
+    final want = result.fromIsp ? const <String>[] : result.servers;
+    bool applied(WanInfo w) => result.fromIsp
+        ? w.dnsFromIsp
+        : !w.dnsFromIsp && w.dns.join(',') == want.join(',');
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await widget.service.setWanDns(
-          wanName: info.name,
-          servers: result.fromIsp ? const [] : result.servers);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('DNS servers saved')));
-      await _reload();
+      await widget.service.setWanDns(wanName: info.name, servers: want);
     } catch (e) {
-      if (mounted) {
+      if (!mounted) return;
+      if (e.toString().contains('router error')) {
         setState(() {
           _busy = false;
           _error = e.toString();
         });
+        return;
+      }
+      // Anything else is most likely the connection dropping while the
+      // router applies the change, so it is checked rather than reported.
+      debugPrint('[wan] no answer to the DNS change, verifying: $e');
+    }
+    // The router restarts its internet connection to apply new DNS
+    // servers, which cuts this app off for a few seconds. Read the
+    // setting back until it shows the change.
+    var confirmed = false;
+    for (var i = 0; i < 10 && !confirmed; i++) {
+      if (i > 0) await Future<void>.delayed(wanSettleDelay);
+      if (!mounted) return;
+      try {
+        final r = await widget.service.probeWanStatus();
+        if (!mounted) return;
+        if (r != null) {
+          setState(() => _raw = r);
+          final w = WanInfo.fromJson(r);
+          confirmed = w != null && applied(w);
+        }
+      } catch (_) {
+        // Still reconnecting; the next read will do.
       }
     }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(confirmed
+            ? 'DNS servers saved'
+            : 'The router did not confirm the DNS change. '
+                'This shows what it has now.')));
   }
 
   @override

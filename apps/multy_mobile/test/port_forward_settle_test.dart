@@ -15,6 +15,7 @@ class _Scripted implements ZapiTransport {
   Future<Map<String, dynamic>> send(Map<String, dynamic> body) async {
     final r = replies[sent < replies.length ? sent : replies.length - 1];
     sent++;
+    if (r.containsKey('throw')) throw ZapiTransportError(r['throw'] as String);
     return r;
   }
 
@@ -46,8 +47,32 @@ Map<String, dynamic> _list(List<String> names) => {
       }
     };
 
+ZapiService _service(ZapiTransport t) {
+  return ZapiService(
+    session: CloudSession(
+      tokens: AccessTokens(
+          accessToken: '',
+          refreshToken: '',
+          expiresIn: 0,
+          createdAt: 0,
+          tokenType: 'bearer'),
+      uuid: 'test',
+      account: CloudAccountInfo(
+          cloudId: '',
+          email: '',
+          authenticationToken: '',
+          xmppJid: 'x@test',
+          xmppPassword: '',
+          xmppIpAddresses: const []),
+      savedAt: DateTime.now(),
+    ),
+    routerJid: 'router@test/x',
+    transportOverride: () => t,
+  );
+}
+
 void main() {
-  testWidgets('a deleted rule leaves the list once the router catches up',
+  testWidgets('a deleted rule leaves the list at once and rows unlock when the router agrees',
       (tester) async {
     portForwardSettleDelay = const Duration(milliseconds: 50);
     addTearDown(
@@ -65,27 +90,7 @@ void main() {
       _list(['keep', 'gone']), // and again
       _list(['keep']), // caught up
     ]);
-    final service = ZapiService(
-      session: CloudSession(
-        tokens: AccessTokens(
-            accessToken: '',
-            refreshToken: '',
-            expiresIn: 0,
-            createdAt: 0,
-            tokenType: 'bearer'),
-        uuid: 'test',
-        account: CloudAccountInfo(
-            cloudId: '',
-            email: '',
-            authenticationToken: '',
-            xmppJid: 'x@test',
-            xmppPassword: '',
-            xmppIpAddresses: const []),
-        savedAt: DateTime.now(),
-      ),
-      routerJid: 'router@test/x',
-      transportOverride: () => t,
-    );
+    final service = _service(t);
 
     await tester.pumpWidget(
         MaterialApp(home: PortForwardScreen(service: service)));
@@ -98,16 +103,30 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 10));
 
-    // Stale list: the rule is still shown and the snackbar says why.
-    expect(find.text('gone'), findsOneWidget);
-    expect(find.textContaining('still updating its list'), findsOneWidget);
+    // The router's list is still stale, but the screen already shows
+    // the result, with the remaining rows locked while indexes may shift.
+    expect(find.text('gone'), findsNothing);
+    expect(find.text('keep'), findsOneWidget);
+    expect(find.text('Removed "gone"'), findsOneWidget);
+    expect(
+        tester
+            .widget<IconButton>(find.widgetWithIcon(
+                IconButton, Icons.delete_outline))
+            .onPressed,
+        isNull);
 
-    // Two quiet re-reads later it is gone, with no manual refresh.
+    // Once the router agrees, its own list is shown and rows unlock.
+    await tester.pump(const Duration(milliseconds: 60));
     await tester.pump(const Duration(milliseconds: 60));
     await tester.pump(const Duration(milliseconds: 60));
     await tester.pump(const Duration(milliseconds: 60));
     expect(find.text('gone'), findsNothing);
-    expect(find.text('keep'), findsOneWidget);
+    expect(
+        tester
+            .widget<IconButton>(find.widgetWithIcon(
+                IconButton, Icons.delete_outline))
+            .onPressed,
+        isNotNull);
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 }

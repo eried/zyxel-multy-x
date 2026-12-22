@@ -15,6 +15,7 @@ import 'lan_scan.dart';
 import 'mac_vendor.dart';
 import 'manage_screen.dart';
 import 'mesh_screen.dart';
+import 'native_xmpp_transport.dart';
 import 'openmulty_mark.dart';
 import 'parental_screen.dart';
 import 'router_history.dart';
@@ -2341,6 +2342,9 @@ class _DhcpScreenState extends State<DhcpScreen> {
 
 // ───── Port forwarding ──────────────────────────────────────────────────────
 
+/// How long to wait for the router's answer to a rule edit.
+Duration portForwardReplyWait = const Duration(seconds: 12);
+
 /// Gap between quiet re-reads of the rule list after a change.
 Duration portForwardSettleDelay = const Duration(seconds: 6);
 
@@ -2363,9 +2367,12 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
   }
 
   Future<void> _refresh() async {
+    _settleRun++; // a manual refresh shows the router's own list
     setState(() {
       _loading = true;
       _error = null;
+      _settling = false;
+      _lockRows = false;
     });
     try {
       final s = await widget.service.fetchPortForwards();
@@ -2383,58 +2390,202 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
   // re-reading quietly until the list has the expected number of rules.
   int _settleRun = 0;
 
-  void _afterChange(String done, int expectedCount) {
+  /// True while the list on screen is the app's prediction, not yet the
+  /// router's own list.
+  bool _settling = false;
+
+  /// Set after a delete: indexes shift once the router catches up, so
+  /// every row stays locked until then. After an add or an edit only
+  /// the row without a real index (the new one) is locked.
+  bool _lockRows = false;
+
+  bool _locked(PortForwardRule r) =>
+      _loading || r.index < 0 || (_settling && _lockRows);
+
+  void _afterChange(
+    String done,
+    bool Function(PortForwardStatus) applied, {
+    required PortForwardStatus predicted,
+    bool lockRows = false,
+    String? unconfirmed,
+  }) {
     if (!mounted) return;
-    final listed = _status?.rules.length == expectedCount;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(listed
-            ? done
-            : '$done. The router is still updating its list, it will '
-                'refresh here in a moment.')));
-    if (!listed) _settle(expectedCount);
+    final s = _status;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(done)));
+    if (s != null && applied(s)) return;
+    // Show the result now and swap in the router's list when it agrees.
+    setState(() {
+      _status = predicted;
+      _lockRows = lockRows;
+    });
+    _settle(applied, unconfirmed: unconfirmed);
   }
 
-  Future<void> _settle(int expectedCount) async {
-    final run = ++_settleRun;
-    for (var i = 0; i < 12; i++) {
-      await Future<void>.delayed(portForwardSettleDelay);
-      if (!mounted || run != _settleRun) return;
-      try {
-        final s = await widget.service.fetchPortForwards();
-        if (!mounted || run != _settleRun) return;
-        setState(() => _status = s);
-        if (s.rules.length == expectedCount) return;
-      } catch (_) {
-        // A failed quiet re-read is not worth an error; the next one
-        // or a manual refresh will do.
+  /// Saving a rule makes the router reload its NAT table, which can cut
+  /// the app's own connection before the answer arrives. The change has
+  /// usually landed, so that is "unknown", not "failed": the list is
+  /// re-read until it shows the change or the wait runs out.
+  static bool _replyLost(Object e) {
+    final s = e.toString();
+    return s.contains('no data_model in reply') ||
+        s.contains('TimeoutException') ||
+        s.contains('Connection reset') ||
+        s.contains('Broken pipe') ||
+        s.contains('Socket closed');
+  }
+
+  /// Sends one rule change. Returns false when the router answered,
+  /// true when the answer was lost (the change probably landed), and
+  /// null when it failed outright, after telling the user.
+  Future<bool?> _send(Future<void> Function() write, String failed) async {
+    setState(() => _loading = true);
+    bool? lost = false;
+    try {
+      // The router applies a rule change within a second or two; an
+      // answer that has not come by then was cut off by the NAT reload.
+      await write().timeout(portForwardReplyWait);
+    } catch (e) {
+      if (e is TimeoutException) await NativeXmppTransport.abortInFlight();
+      if (_replyLost(e)) {
+        debugPrint('[portfw] reply lost, verifying: $e');
+        lost = true;
+      } else {
+        lost = null;
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(failureMessage(failed, e))));
+        }
       }
     }
+    if (mounted) setState(() => _loading = false);
+    return mounted ? lost : null;
+  }
+
+  Future<void> _settle(bool Function(PortForwardStatus) applied,
+      {String? unconfirmed}) async {
+    final run = ++_settleRun;
+    setState(() => _settling = true);
+    PortForwardStatus? last;
+    try {
+      for (var i = 0; i < 25; i++) {
+        await Future<void>.delayed(portForwardSettleDelay);
+        if (!mounted || run != _settleRun) return;
+        try {
+          final s = await widget.service.fetchPortForwards();
+          if (!mounted || run != _settleRun) return;
+          last = s;
+          if (applied(s)) {
+            unconfirmed = null;
+            break;
+          }
+        } catch (_) {
+          // A failed quiet re-read is not worth an error; the next one
+          // or a manual refresh will do.
+        }
+      }
+    } finally {
+      if (mounted && run == _settleRun) {
+        setState(() {
+          _settling = false;
+          _lockRows = false;
+          // Whatever the router last said wins, even if it never agreed.
+          if (last != null) _status = last;
+        });
+        if (unconfirmed != null) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(unconfirmed)));
+        }
+      }
+    }
+  }
+
+  Future<void> _edit(PortForwardRule r) async {
+    final rule = await Navigator.of(context).push<_NewPortForward>(
+        MaterialPageRoute(builder: (_) => EditPortForwardScreen(initial: r)));
+    if (rule == null || !mounted) return;
+    final now = _status;
+    if (now == null) return;
+    final saved = PortForwardRule(
+      index: r.index,
+      service: rule.service,
+      protocol: rule.protocol,
+      externalPort: rule.externalPort,
+      internalPort: rule.internalPort,
+      localIp: rule.localIp,
+      enabled: r.enabled,
+    );
+    final predicted = PortForwardStatus(enabled: now.enabled, rules: [
+      for (final x in now.rules) x.index == r.index ? saved : x
+    ]);
+    bool applied(PortForwardStatus s) => s.rules.any((x) =>
+        x.index == r.index &&
+        x.service == rule.service &&
+        x.protocol.toLowerCase() == rule.protocol &&
+        x.externalPort == rule.externalPort &&
+        x.internalPort == rule.internalPort &&
+        x.localIp == rule.localIp);
+
+    final lost = await _send(
+        () => widget.service.updatePortForward(
+              serviceIndex: r.index,
+              service: rule.service,
+              protocol: rule.protocol,
+              externalPort: rule.externalPort,
+              internalPort: rule.internalPort,
+              localIp: rule.localIp,
+            ),
+        "Couldn't save the rule");
+    if (lost == null) return;
+    _afterChange(
+      lost
+          ? 'Sent "${rule.service}", waiting for the router to confirm'
+          : 'Saved "${rule.service}"',
+      // After a lost reply only the router's list counts as proof.
+      lost ? (s) => !identical(s, now) && applied(s) : applied,
+      predicted: predicted,
+      unconfirmed: 'The router did not confirm the change to '
+          '"${rule.service}". The list shows what it has now.',
+    );
   }
 
   Future<void> _add() async {
     final rule = await Navigator.of(context).push<_NewPortForward>(
         MaterialPageRoute(builder: (_) => const EditPortForwardScreen()));
     if (rule == null || !mounted) return;
-    final before = _status?.rules.length ?? 0;
-    setState(() => _loading = true);
-    try {
-      await widget.service.addPortForward(
-        service: rule.service,
-        protocol: rule.protocol,
-        externalPort: rule.externalPort,
-        internalPort: rule.internalPort,
-        localIp: rule.localIp,
-      );
-      if (!mounted) return;
-      await _refresh();
-      _afterChange('Added "${rule.service}"', before + 1);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(failureMessage("Couldn't add that", e))));
-        setState(() => _loading = false);
-      }
-    }
+    final now = _status;
+    if (now == null) return;
+    final before = now.rules.length;
+    final lost = await _send(
+        () => widget.service.addPortForward(
+              service: rule.service,
+              protocol: rule.protocol,
+              externalPort: rule.externalPort,
+              internalPort: rule.internalPort,
+              localIp: rule.localIp,
+            ),
+        "Couldn't add that");
+    if (lost == null) return;
+    _afterChange(
+      lost
+          ? 'Sent "${rule.service}", waiting for the router to confirm'
+          : 'Added "${rule.service}"',
+      (s) => s.rules.length == before + 1,
+      predicted: PortForwardStatus(enabled: now.enabled, rules: [
+        ...now.rules,
+        PortForwardRule(
+          index: -1,
+          service: rule.service,
+          protocol: rule.protocol,
+          externalPort: rule.externalPort,
+          internalPort: rule.internalPort,
+          localIp: rule.localIp,
+          enabled: true,
+        ),
+      ]),
+      unconfirmed: 'The router did not confirm "${rule.service}". '
+          'The list shows what it has now.',
+    );
   }
 
   Future<void> _remove(PortForwardRule r) async {
@@ -2470,20 +2621,25 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
       ),
     );
     if (!ok || !mounted) return;
-    final before = _status?.rules.length ?? 0;
-    setState(() => _loading = true);
-    try {
-      await widget.service.removePortForward(r.index);
-      if (!mounted) return;
-      await _refresh();
-      _afterChange('Removed "${r.service}"', before - 1);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(failureMessage("Couldn't delete it", e))));
-        setState(() => _loading = false);
-      }
-    }
+    final now = _status;
+    if (now == null) return;
+    final before = now.rules.length;
+    final lost = await _send(
+        () => widget.service.removePortForward(r.index), "Couldn't delete it");
+    if (lost == null) return;
+    _afterChange(
+      lost
+          ? 'Removing "${r.service}", waiting for the router to confirm'
+          : 'Removed "${r.service}"',
+      (s) => s.rules.length == before - 1,
+      predicted: PortForwardStatus(enabled: now.enabled, rules: [
+        for (final x in now.rules)
+          if (x.index != r.index) x
+      ]),
+      lockRows: true,
+      unconfirmed: 'The router did not confirm removing "${r.service}". '
+          'The list shows what it has now.',
+    );
   }
 
   @override
@@ -2597,9 +2753,10 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
           ],
         ),
       ),
+      onTap: _locked(r) ? null : () => _edit(r),
       trailing: IconButton(
         icon: const Icon(Icons.delete_outline),
-        onPressed: () => _remove(r),
+        onPressed: _locked(r) ? null : () => _remove(r),
         tooltip: 'Delete rule',
       ),
     );
@@ -2622,7 +2779,10 @@ class _NewPortForward {
 }
 
 class EditPortForwardScreen extends StatefulWidget {
-  const EditPortForwardScreen({super.key});
+  const EditPortForwardScreen({super.key, this.initial});
+
+  /// The rule being changed, or null when adding a new one.
+  final PortForwardRule? initial;
   @override
   State<EditPortForwardScreen> createState() => _EditPortForwardScreenState();
 }
@@ -2633,6 +2793,21 @@ class _EditPortForwardScreenState extends State<EditPortForwardScreen> {
   final _internalPort = TextEditingController();
   final _localIp = TextEditingController();
   String _protocol = 'tcp';
+
+  bool get _editing => widget.initial != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final r = widget.initial;
+    if (r == null) return;
+    _service.text = r.service;
+    _externalPort.text = '${r.externalPort}';
+    _internalPort.text = '${r.internalPort}';
+    _localIp.text = r.localIp;
+    final p = r.protocol.toLowerCase();
+    _protocol = const ['tcp', 'udp', 'tcpandudp'].contains(p) ? p : 'tcp';
+  }
 
   @override
   void dispose() {
@@ -2670,7 +2845,8 @@ class _EditPortForwardScreenState extends State<EditPortForwardScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Add port forward')),
+      appBar: AppBar(
+          title: Text(_editing ? 'Edit port forward' : 'Add port forward')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -2739,8 +2915,8 @@ class _EditPortForwardScreenState extends State<EditPortForwardScreen> {
           const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: _save,
-            icon: const Icon(Icons.add),
-            label: const Text('Add rule'),
+            icon: Icon(_editing ? Icons.check : Icons.add),
+            label: Text(_editing ? 'Save changes' : 'Add rule'),
           ),
         ],
       ),

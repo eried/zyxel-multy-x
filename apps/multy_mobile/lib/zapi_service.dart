@@ -591,11 +591,16 @@ extension ZapiFeatures on ZapiService {
   /// Set the WAN IPv4 DNS servers. An empty [servers] list means
   /// "use the provider's DNS".
   ///
-  /// Byte-for-byte what the stock app sends (`C4126qY.m8035t`, called
-  /// from `DNSIPSetupFragment`): edit-config `replace` on `wan` carrying
-  /// only the entry's `name` and its `ipv4-dns-server` block. Filled
-  /// slots are `User-Defined` + address, empty ones `None`; automatic
-  /// mode sets all three to `Obtain from ISP`.
+  /// Same body as the stock app (`C4126qY.m8035t`, called from
+  /// `DNSIPSetupFragment`): edit-config on `wan` carrying only the
+  /// entry's `name` and its `ipv4-dns-server` block. Filled slots are
+  /// `User-Defined` + address, empty ones `None`; automatic mode sets
+  /// all three to `Obtain from ISP`.
+  ///
+  /// Sent as a merge on purpose. A `replace` with this partial entry
+  /// could drop the rest of the WAN settings, and the app reaches the
+  /// router over that very connection. All three slots are always
+  /// sent, so a merge still clears a slot the user emptied.
   Future<void> setWanDns({
     required List<String> servers,
     String wanName = 'wan1',
@@ -623,7 +628,6 @@ extension ZapiFeatures on ZapiService {
           }
         ]
       },
-      op: 'replace',
     );
     ZapiService._throwOnRpcError(reply);
   }
@@ -714,6 +718,32 @@ extension ZapiFeatures on ZapiService {
     await rpc('add-rule',
         'urn:zyxel:cpe:applications:zyxel-applications-nat-general',
         input: input);
+  }
+
+  /// Change an existing rule in place. The stock app's edit screen
+  /// (C4126qY.m8022g) sends an edit-config merge on `top` carrying just
+  /// the one rule, keyed by `service-index`, without `enable`.
+  Future<void> updatePortForward({
+    required int serviceIndex,
+    required String service,
+    required String protocol, // "tcp" | "udp" | "tcpandudp"
+    required int externalPort,
+    required int internalPort,
+    required String localIp,
+  }) async {
+    await editConfig(
+        'top', 'urn:zyxel:cpe:applications:zyxel-applications-nat-general', {
+      'port-forward-rules': [
+        {
+          'service-index': serviceIndex,
+          'service': service,
+          'protocol': protocol,
+          'local-ip': localIp,
+          'external-port': externalPort,
+          'internal-port': internalPort,
+        }
+      ],
+    });
   }
 
   Future<void> removePortForward(int serviceIndex) async {

@@ -11,9 +11,21 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   because the request lacked the unit's MAC and spelled the value
   `ON`/`OFF` instead of `On`/`Off`. Each mesh unit now has its own
   switch showing the state the router reports.
-- **Port forwarding list after a change.** The router applies an add
-  or delete at once but its list can lag by up to a minute. The app
-  now says so and keeps re-reading until the list catches up.
+- **Port forwarding list after a change.** The router applies an add,
+  edit or delete at once but its own list can lag by a minute or two.
+  The list now shows the change immediately and swaps in the router's
+  list once it agrees.
+- **"Couldn't save" on changes that had worked.** Saving a port
+  forward makes the router reload its NAT table, which often cuts the
+  app's connection before the answer arrives. A lost answer is now
+  checked against the router's list instead of reported as a failure,
+  and the app stops waiting after 12 seconds instead of 60.
+- **DNS save showed an error although it was saved.** The router
+  restarts its internet connection to apply new DNS servers. The app
+  now waits for it to come back and reads the setting to confirm.
+- **DNS save is now a merge.** It was sent as a `replace` of the WAN
+  entry carrying only the DNS block, which risked dropping the other
+  internet settings. Only the DNS fields are touched now.
 - **Release builds could not reach the network.** The main Android
   manifest had no `INTERNET` permission (Flutter only adds it to debug
   builds), so sign-in failed with "Failed host lookup".
@@ -37,6 +49,8 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   The per-row budget now covers time spent in the request queue.
 
 ### Added
+- **Edit a port forward.** Tap a rule to change its name, protocol,
+  ports or target address. Verified on a live router for every field.
 - **Edit a DHCP reservation.** Tap a row (or the pencil) to change its
   address; the address is also editable when reserving.
 - **Internet (WAN) screen** with a readable summary and a DNS editor

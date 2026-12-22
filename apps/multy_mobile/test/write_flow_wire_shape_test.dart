@@ -228,7 +228,9 @@ void main() {
     Map<String, dynamic> wanEntry(_ScriptedTransport t) {
       final rpc = t.sent.single['rpc'] as Map<String, dynamic>;
       expect(rpc['operation'], 'edit-config');
-      expect(rpc['edit-config-operation'], 'replace');
+      // A merge: a replace with this partial entry could drop the rest
+      // of the WAN settings.
+      expect(rpc.containsKey('edit-config-operation'), isFalse);
       final cfg = ((rpc['params'] as Map)['config'] as List).single as Map;
       expect(cfg['root'], 'wan');
       expect(cfg['xmlns'], 'urn:zyxel:cpe:system:zyxel-system-wan-profile');
@@ -381,6 +383,42 @@ void main() {
       // system-restart takes no input — body under the root should be
       // the empty `{}` the rpc() helper sends for input-less calls.
       expect(params['system-restart'], isEmpty);
+    });
+  });
+
+  group('Port forward edit', () {
+    test('updatePortForward merges one rule keyed by service-index', () async {
+      final t = _CapturingTransport()
+        ..reply = const {
+          'rpc-reply': {'result': 'ok'}
+        };
+      await _mkService(t).updatePortForward(
+        serviceIndex: 7,
+        service: 'ssh',
+        protocol: 'udp',
+        externalPort: 2222,
+        internalPort: 22,
+        localIp: '192.168.212.76',
+      );
+      final rpc = t.sent[0]['rpc'] as Map;
+      expect(rpc['operation'], 'edit-config');
+      // Default merge: a replace here would wipe every other rule.
+      expect(rpc.containsKey('edit-config-operation'), isFalse);
+      final params =
+          ((rpc['params'] as Map)['config'] as List).single as Map;
+      expect(params['root'], 'top');
+      expect(params['xmlns'],
+          'urn:zyxel:cpe:applications:zyxel-applications-nat-general');
+      expect((params['top'] as Map)['port-forward-rules'], [
+        {
+          'service-index': 7,
+          'service': 'ssh',
+          'protocol': 'udp',
+          'local-ip': '192.168.212.76',
+          'external-port': 2222,
+          'internal-port': 22,
+        }
+      ]);
     });
   });
 
