@@ -118,6 +118,21 @@ void main() {
       expect(await LocalCache.load('devices:jid-1'), isNull);
     });
 
+    test('the mesh arrangement survives turning the cache off', () async {
+      await LocalCache.save('meshlayout:jid-1', {'a': [1.0, 2.0]},
+          always: true);
+      await LocalCache.save('mesh:jid-1', ['snapshot']);
+      await LocalCache.setEnabled(false);
+      expect(await LocalCache.load('mesh:jid-1', always: true), isNull);
+      final kept = await LocalCache.load('meshlayout:jid-1', always: true);
+      expect((kept!.data as Map)['a'], [1.0, 2.0]);
+      // And a move made while the cache is off is still remembered.
+      await LocalCache.save('meshlayout:jid-1', {'a': [3.0, 4.0]},
+          always: true);
+      final moved = await LocalCache.load('meshlayout:jid-1', always: true);
+      expect((moved!.data as Map)['a'], [3.0, 4.0]);
+    });
+
     test('save is a no-op while disabled; writes resume once re-enabled',
         () async {
       await LocalCache.setEnabled(false);

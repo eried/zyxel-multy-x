@@ -67,8 +67,11 @@ class LocalCache {
 
   /// Returns null when caching is off, the key has never been written,
   /// or the on-disk file is corrupt. Shape is {at: ISO, data: ...}.
-  static Future<CacheEntry?> load(String key) async {
-    if (!await isEnabled()) return null;
+  ///
+  /// [always] is for things the user set by hand (the mesh map
+  /// arrangement): they are kept and read even with caching off.
+  static Future<CacheEntry?> load(String key, {bool always = false}) async {
+    if (!always && !await isEnabled()) return null;
     try {
       final f = File('${(await _dir()).path}/${_slug(key)}.json');
       if (!f.existsSync()) return null;
@@ -81,8 +84,9 @@ class LocalCache {
     }
   }
 
-  static Future<void> save(String key, Object? data) async {
-    if (!await isEnabled()) return;
+  static Future<void> save(String key, Object? data,
+      {bool always = false}) async {
+    if (!always && !await isEnabled()) return;
     try {
       final f = File('${(await _dir()).path}/${_slug(key)}.json');
       await f.writeAsString(jsonEncode({
@@ -98,7 +102,11 @@ class LocalCache {
     try {
       final d = await _dir();
       for (final f in d.listSync()) {
-        if (f is File && !f.path.endsWith(_enabledFile)) {
+        final name = f.uri.pathSegments.last;
+        // Not snapshots: the switch itself and what the user arranged.
+        if (f is File &&
+            name != _enabledFile &&
+            !name.startsWith('meshlayout_')) {
           try {
             f.deleteSync();
           } catch (_) {}

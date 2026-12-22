@@ -281,7 +281,14 @@ class _ManageScreenState extends State<ManageScreen> {
                     onChanged: _firewallBusy ? null : _toggleFirewall,
                   )
                 : Icon(Icons.block, color: cs.onSurfaceVariant, size: 20)),
-        onTap: enabled ? () => _showRaw('Firewall', r!.body!) : null,
+        // Tapping the row works the switch, like the other rows.
+        onTap: r == null
+            ? null
+            : !enabled
+                ? () => _showWhy('Firewall', r.error)
+                : (_firewallBusy || current == null)
+                    ? null
+                    : () => _toggleFirewall(!current),
       ),
     );
   }
@@ -533,7 +540,8 @@ class _ManageScreenState extends State<ManageScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(landed
             ? (next ? 'Firewall enabled' : 'Firewall disabled')
-            : 'Router accepted the change but enable-firewall still reads ${_firewallEnabled(fresh ?? const {})}. Tap refresh.'),
+            : 'The router took the change but has not applied it yet. '
+                'Pull down to refresh in a moment.'),
       ));
     } catch (e) {
       if (!mounted) return;

@@ -7,6 +7,10 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 ## Unreleased
 
 ### Fixed
+- **Tapping the Firewall row** showed raw router data. It now works
+  the switch, and explains why when the router did not answer.
+- **Mesh arrangement lost with the cache off.** Where you placed
+  devices and units is now remembered whatever the cache setting.
 - **LED switch never worked.** The router refused it (error 2586)
   because the request lacked the unit's MAC and spelled the value
   `ON`/`OFF` instead of `On`/`Off`. Each mesh unit now has its own

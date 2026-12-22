@@ -772,7 +772,7 @@ class _MeshWorldState extends State<_MeshWorld>
   final Map<String, List<double>> _saved = {};
 
   Future<void> _loadLayout() async {
-    final entry = await LocalCache.load(widget.layoutKey);
+    final entry = await LocalCache.load(widget.layoutKey, always: true);
     if (!mounted || entry == null || entry.data is! Map) return;
     (entry.data as Map).forEach((k, v) {
       if (v is List && v.length == 2 && v.every((e) => e is num)) {
@@ -799,7 +799,7 @@ class _MeshWorldState extends State<_MeshWorld>
       }
     }
     // ignore: discarded_futures
-    LocalCache.save(widget.layoutKey, _saved);
+    LocalCache.save(widget.layoutKey, _saved, always: true);
   }
 
   Offset get _home => Offset(_size.width / 2, _size.height * 0.5);
