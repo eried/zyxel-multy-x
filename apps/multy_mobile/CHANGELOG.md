@@ -21,6 +21,10 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   device" (ticked by default), so the rule cannot break when the
   router hands the device a different address.
 
+- **Port rules name their device.** Each rule in Port forwarding shows
+  which device it opens a port to (name and address), taken from the
+  saved device list. The Internet screen names the DNS provider when
+  the servers match a known one, such as Google.
 - **Scan to join.** Each network on the WiFi tab has a QR button: a
   guest points their phone camera at the code and joins, with no
   password to type. The code is drawn by the app itself, with no new

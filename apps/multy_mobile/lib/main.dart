@@ -2953,6 +2953,26 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     super.initState();
     _hydrate();
     _refresh();
+    _loadNames();
+  }
+
+  /// Device names by address, so a rule can say which device it opens
+  /// a port to. Taken from the Devices tab's saved list, which costs
+  /// the router nothing; without one the rows show the address.
+  Map<String, String> _names = const {};
+
+  Future<void> _loadNames() async {
+    final entry =
+        await LocalCache.load('devices:${widget.service.routerJid}');
+    final data = entry?.data;
+    if (!mounted || data is! List) return;
+    final names = <String, String>{};
+    for (final j in data) {
+      if (j is! Map) continue;
+      final d = ConnectedDevice.fromJson(j.cast<String, dynamic>());
+      if (d.ipv4.isNotEmpty) names[d.ipv4] = d.displayName;
+    }
+    setState(() => _names = names);
   }
 
   /// Waiting for the router's list before this rule can be added. A
@@ -3396,6 +3416,7 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
   Widget _ruleTile(PortForwardRule r) {
     final cs = Theme.of(context).colorScheme;
     final icon = iconForPortForward(name: r.service, externalPort: r.externalPort);
+    final device = _names[r.localIp] ?? '';
     final tint = r.enabled
         ? tintForPortForward(name: r.service, externalPort: r.externalPort)
         : cs.onSurfaceVariant;
@@ -3410,7 +3431,8 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
       ),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: Row(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+         Row(
           children: [
             ProtocolPill(r.protocol, dense: true),
             const SizedBox(width: 8),
@@ -3431,7 +3453,11 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
                   ),
                   Flexible(
                     child: Text(
-                      '${r.localIp}:${r.internalPort}',
+                      // With the device named below, the address
+                      // moves there and only the port stays here.
+                      device.isEmpty
+                          ? '${r.localIp}:${r.internalPort}'
+                          : '${r.internalPort}',
                       style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -3440,7 +3466,15 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
               ),
             ),
           ],
-        ),
+         ),
+         if (device.isNotEmpty)
+           Padding(
+             padding: const EdgeInsets.only(top: 3),
+             child: Text('$device · ${r.localIp}',
+                 style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+                 overflow: TextOverflow.ellipsis),
+           ),
+        ]),
       ),
       onTap: _locked(r) ? null : () => _edit(r),
       // A rule the router has not listed yet shows that it is on its way.

@@ -249,7 +249,13 @@ class _WanScreenState extends State<WanScreen> {
                   title: const Text('DNS servers'),
                   subtitle: Text(info.dnsFromIsp
                       ? 'Provided by your internet provider'
-                      : (info.dns.isEmpty ? 'None set' : info.dns.join('\n'))),
+                      : (info.dns.isEmpty
+                          ? 'None set'
+                          : [
+                              if (dnsPresetFor(info.dns) != null)
+                                dnsPresetFor(info.dns)!.name,
+                              ...info.dns
+                            ].join('\n'))),
                   trailing: FilledButton.tonalIcon(
                     onPressed: _busy ? null : () => _editDns(info),
                     icon: const Icon(Icons.edit_outlined, size: 18),

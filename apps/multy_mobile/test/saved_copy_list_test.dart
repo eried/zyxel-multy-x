@@ -71,6 +71,24 @@ void main() {
                 localIp: '192.168.1.40',
                 enabled: true),
           ]).toJson());
+      // The Devices tab's saved list names the rule's target.
+      await LocalCache.save('devices:router@test/x', [
+        ConnectedDevice(
+            online: true,
+            name: '',
+            hostName: 'Office printer',
+            mac: 'aa:bb:cc:00:00:40',
+            ipv4: '192.168.1.40',
+            deviceType: '',
+            connectionType: 'ethernet',
+            radioBand: '',
+            rssi: 0,
+            guest: false,
+            alMac: '',
+            hostType: '',
+            manufacturer: '',
+            osType: '').toJson(),
+      ]);
     });
 
     await tester.pumpWidget(
@@ -82,6 +100,7 @@ void main() {
     }
 
     expect(find.textContaining('print'), findsWidgets);
+    expect(find.text('Office printer · 192.168.1.40'), findsOneWidget);
     expect(find.textContaining('Saved copy from'), findsOneWidget);
     expect(find.textContaining("Can't reach the router"), findsOneWidget);
     final add = tester.widget<FloatingActionButton>(
