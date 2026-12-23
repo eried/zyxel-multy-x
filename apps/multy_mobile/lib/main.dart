@@ -1328,7 +1328,7 @@ class _DevicesScreenState extends State<DevicesScreen>
       _error = null;
     });
     try {
-      final devs = await widget.service.fetchNetworkDevices();
+      var devs = await widget.service.fetchNetworkDevices();
       // Online first, then named devices A to Z, then the ones the
       // router has no name for (shown by MAC), by address.
       bool unnamed(ConnectedDevice d) =>
@@ -1341,15 +1341,26 @@ class _DevicesScreenState extends State<DevicesScreen>
         return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
       });
       if (!mounted) return;
+      // With a list already on screen, work out the mesh units before
+      // swapping it in, so the "Mesh unit" line does not blink away
+      // and back. A first load shows the list at once and marks after.
+      final hadList = _devices != null;
+      if (hadList) {
+        devs = await _withExtenderClients(devs);
+        if (!mounted) return;
+      }
+      final shown = devs;
       setState(() {
-        _devices = devs;
+        _devices = shown;
         _fetchedAt = DateTime.now();
         _fromCache = false;
       });
       // ignore: discarded_futures
-      LocalCache.save(_cacheKey, [for (final d in devs) d.toJson()]);
-      // ignore: discarded_futures
-      _markExtenderClients(devs);
+      LocalCache.save(_cacheKey, [for (final d in shown) d.toJson()]);
+      if (!hadList) {
+        // ignore: discarded_futures
+        _markExtenderClients(shown);
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -1357,21 +1368,30 @@ class _DevicesScreenState extends State<DevicesScreen>
     }
   }
 
-  /// Works out which devices are on the extender (see
-  /// [assignToExtender]) once the list is already on screen. Quiet: a
-  /// failure only means the details dialog has no "Mesh unit" row.
-  Future<void> _markExtenderClients(List<ConnectedDevice> devs) async {
+  /// [devs] with the extender's clients marked (see
+  /// [assignToExtender]). Quiet: a failure returns the list as it was,
+  /// which only costs the details dialog its "Mesh unit" row.
+  Future<List<ConnectedDevice>> _withExtenderClients(
+      List<ConnectedDevice> devs) async {
     final units = devs.where((d) => d.isMeshUnit).toList();
-    if (units.length != 1) return;
+    if (units.length != 1) return devs;
     try {
       final stations = await widget.service.fetchMainUnitStations();
-      if (!mounted || !identical(_devices, devs)) return;
-      final marked =
-          assignToExtender(devs, stations, units.single.mac.toLowerCase());
-      setState(() => _devices = marked);
-      // ignore: discarded_futures
-      LocalCache.save(_cacheKey, [for (final d in marked) d.toJson()]);
-    } catch (_) {}
+      return assignToExtender(devs, stations, units.single.mac.toLowerCase());
+    } catch (_) {
+      return devs;
+    }
+  }
+
+  /// Marks a list that is already on screen.
+  Future<void> _markExtenderClients(List<ConnectedDevice> devs) async {
+    final marked = await _withExtenderClients(devs);
+    if (!mounted || identical(marked, devs) || !identical(_devices, devs)) {
+      return;
+    }
+    setState(() => _devices = marked);
+    // ignore: discarded_futures
+    LocalCache.save(_cacheKey, [for (final d in marked) d.toJson()]);
   }
 
   String? _unitOf(ConnectedDevice d) =>

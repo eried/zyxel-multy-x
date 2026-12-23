@@ -177,7 +177,7 @@ class ZapiService {
         },
       },
     };
-    final reply = await _send(body);
+    final reply = await (input == null ? _send(body) : _write(body));
     return _unwrapGet(reply, root);
   }
 
@@ -186,7 +186,7 @@ class ZapiService {
   /// status); it only turns an `rpc-error` into an exception.
   Future<Map<String, dynamic>> rpcWrite(String root, String namespace,
       {required Map<String, dynamic> input}) async {
-    final reply = await _send({
+    final reply = await _write({
       'rpc': {
         'xmlns': 'urn:ietf:params:xml:ns:netconf:base:1.0',
         'message-id': DateTime.now().millisecondsSinceEpoch ~/ 1000,
@@ -239,7 +239,43 @@ class ZapiService {
         },
       },
     };
-    return _send(body);
+    return _write(body);
+  }
+
+  // The four home tabs overlap: Site, Mesh and Devices all want the
+  // client list, Site and WiFi both want the SSIDs. With one request
+  // at a time, asking the router for each copy made a cold start take
+  // several times longer than it had to, and left the tabs showing
+  // different counts meanwhile. A read listed here is shared: callers
+  // get the request already in flight, or its answer if it is under
+  // [sharedReadFor] old. Any write drops everything held.
+  static const sharedReadFor = Duration(seconds: 15);
+  final _sharedReads = <String, _SharedRead>{};
+
+  Future<Map<String, dynamic>> _shared(
+      String key, Future<Map<String, dynamic>> Function() read) {
+    final held = _sharedReads[key];
+    if (held != null &&
+        (held.doneAt == null ||
+            DateTime.now().difference(held.doneAt!) < sharedReadFor)) {
+      return held.result;
+    }
+    final entry = _SharedRead(read());
+    _sharedReads[key] = entry;
+    entry.result.then((_) {
+      entry.doneAt = DateTime.now();
+    }, onError: (_) {
+      if (identical(_sharedReads[key], entry)) _sharedReads.remove(key);
+    });
+    return entry.result;
+  }
+
+  /// Forget shared reads: something was written, so they may be stale.
+  void _forgetSharedReads() => _sharedReads.clear();
+
+  Future<Map<String, dynamic>> _write(Map<String, dynamic> body) {
+    _forgetSharedReads();
+    return _send(body).whenComplete(_forgetSharedReads);
   }
 
   // One request at a time, app-wide. Every request signs in to the XMPP
@@ -324,7 +360,8 @@ Duration dhcpVerifyDelay = const Duration(milliseconds: 1500);
 /// Convenience readers — all the queries we need for the overview screen.
 extension ZapiFeatures on ZapiService {
   Future<SystemState> fetchSystemState() async {
-    final r = await getConfig('system-state', 'urn:zyxel:cpe:system:zyxel-system');
+    final r = await _shared('system-state',
+        () => getConfig('system-state', 'urn:zyxel:cpe:system:zyxel-system'));
     return SystemState.fromJson(r);
   }
 
@@ -332,8 +369,10 @@ extension ZapiFeatures on ZapiService {
   /// This is the real source; the easy123 `get-wifi-configuration` RPC
   /// returns the setup-wizard's cached placeholders.
   Future<List<WifiBss>> fetchWifiBssList() async {
-    final r = await getConfig(
-        'interfaces', 'urn:ietf:params:xml:ns:yang:ietf-interfaces');
+    final r = await _shared(
+        'interfaces',
+        () => getConfig(
+            'interfaces', 'urn:ietf:params:xml:ns:yang:ietf-interfaces'));
     final list = (r['interface'] as List?) ?? const [];
     final out = <WifiBss>[];
     for (final e in list) {
@@ -371,8 +410,10 @@ extension ZapiFeatures on ZapiService {
   }
 
   Future<List<MeshNode>> fetchExtenders({String? mainRouterModel}) async {
-    final r = await rpc(
-        'support-extender', 'urn:zyxel:cpe:system:zyxel-system-wifi-system');
+    final r = await _shared(
+        'support-extender',
+        () => rpc('support-extender',
+            'urn:zyxel:cpe:system:zyxel-system-wifi-system'));
     final out = (r['output'] as Map?)?.cast<String, dynamic>() ?? const {};
     final list = (out['extender-list'] as List?) ?? const [];
     final all = [
@@ -383,8 +424,10 @@ extension ZapiFeatures on ZapiService {
   }
 
   Future<List<ConnectedDevice>> fetchNetworkDevices() async {
-    final r = await getConfig('network-devices',
-        'urn:zyxel:cpe:system:zyxel-system-network-device');
+    final r = await _shared(
+        'network-devices',
+        () => getConfig('network-devices',
+            'urn:zyxel:cpe:system:zyxel-system-network-device'));
     final list = (r['device'] as List?) ?? const [];
     return [
       for (final e in list)
@@ -397,8 +440,10 @@ extension ZapiFeatures on ZapiService {
   /// device is on, so this is the only hint: an online WiFi client that
   /// is not in here is on an extender.
   Future<Set<String>> fetchMainUnitStations() async {
-    return mainUnitStations(await getConfig(
-        'interfaces-state', 'urn:ietf:params:xml:ns:yang:ietf-interfaces'));
+    return mainUnitStations(await _shared(
+        'interfaces-state',
+        () => getConfig('interfaces-state',
+            'urn:ietf:params:xml:ns:yang:ietf-interfaces')));
   }
 
   /// RPC: reboot the main router. Returns when the router has acknowledged
@@ -1271,4 +1316,10 @@ String? meshUnitLabel(List<ConnectedDevice> all, ConnectedDevice d) {
     }
   }
   return null;
+}
+
+class _SharedRead {
+  _SharedRead(this.result);
+  final Future<Map<String, dynamic>> result;
+  DateTime? doneAt; // null while the request is still out
 }
