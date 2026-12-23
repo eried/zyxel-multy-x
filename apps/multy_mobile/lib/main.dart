@@ -136,6 +136,7 @@ class _BootstrapState extends State<_Bootstrap> {
   }
 
   void _onLoggedIn(CloudSession s) {
+    LocalCache.signedIn();
     setState(() => _session = s);
   }
 

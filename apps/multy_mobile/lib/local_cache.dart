@@ -27,6 +27,10 @@ class LocalCache {
   // open the preference file twice. The file read still happens on the
   // first call per session.
   static bool? _enabledCached;
+  // Set by sign-out. A read that was still on its way to the router when
+  // the user signed out would otherwise write its copy back a moment
+  // after the copies were deleted.
+  static bool _signedOut = false;
 
   static Future<Directory> _dir() async {
     if (_cached != null) return _cached!;
@@ -86,13 +90,15 @@ class LocalCache {
 
   static Future<void> save(String key, Object? data,
       {bool always = false}) async {
-    if (!always && !await isEnabled()) return;
+    if (!always && (_signedOut || !await isEnabled())) return;
     try {
       final f = File('${(await _dir()).path}/${_slug(key)}.json');
       await f.writeAsString(jsonEncode({
         'at': DateTime.now().toIso8601String(),
         'data': data,
       }));
+      // Signed out while the file was being written.
+      if (!always && _signedOut && f.existsSync()) f.deleteSync();
     } catch (_) {
       // Non-fatal — the view already has fresh data.
     }
@@ -101,7 +107,14 @@ class LocalCache {
   /// Removes every saved copy. Called on sign-out: the copies hold WiFi
   /// passwords and the list of devices, which should not outlive the
   /// session on the phone. The map arrangement and the switch stay.
-  static Future<void> clearSnapshots() => _clearSnapshots();
+  /// Nothing is saved again until [signedIn] is called.
+  static Future<void> clearSnapshots() {
+    _signedOut = true;
+    return _clearSnapshots();
+  }
+
+  /// Saving starts again: a session is open.
+  static void signedIn() => _signedOut = false;
 
   static Future<void> _clearSnapshots() async {
     try {
@@ -127,6 +140,7 @@ class LocalCache {
   static void resetForTest() {
     _cached = null;
     _enabledCached = null;
+    _signedOut = false;
   }
 }
 

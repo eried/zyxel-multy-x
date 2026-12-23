@@ -445,13 +445,19 @@ String relativeAge(DateTime at) {
   return '${secs ~/ 3600} h ago';
 }
 
-/// Thin progress line for the bottom edge of an app bar. Screens
-/// refresh by pulling down (and by themselves), so there is no refresh
-/// button to show that a read is running; this does. Always the same
-/// height, so the page does not shift when it appears.
-/// The strip under a screen's title: the thin loading bar and, while
-/// the screen shows a saved copy ([savedAt] set), one quiet line saying
-/// so. Every tab says it the same way, in the same place.
+/// "Saved copy from 5 min ago"; a copy under a minute old reads
+/// "from a moment ago" ("from just now" is not a sentence).
+String savedCopyLabel(DateTime at) {
+  final age = relativeAge(at);
+  return 'Saved copy from ${age == 'just now' ? 'a moment ago' : age}';
+}
+
+/// The strip under a screen's title. Screens refresh by pulling down
+/// (and by themselves), so there is no refresh button to show that a
+/// read is running; the thin bar here does, and its space is kept when
+/// idle so the page does not shift. While the screen shows a saved copy
+/// ([savedAt] set) one quiet line above the bar says so, the same way
+/// on every tab; it goes away when the router's answer lands.
 PreferredSizeWidget loadingBar(bool loading, {DateTime? savedAt}) =>
     PreferredSize(
       preferredSize: Size.fromHeight(savedAt == null ? 2 : 28),
@@ -466,8 +472,12 @@ PreferredSizeWidget loadingBar(bool loading, {DateTime? savedAt}) =>
                 child: Row(children: [
                   Icon(Icons.history, size: 14, color: c),
                   const SizedBox(width: 6),
-                  Text('Saved copy from ${relativeAge(savedAt)}',
-                      style: TextStyle(color: c, fontSize: 12)),
+                  Flexible(
+                    child: Text(savedCopyLabel(savedAt),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: c, fontSize: 12)),
+                  ),
                 ]),
               );
             }),

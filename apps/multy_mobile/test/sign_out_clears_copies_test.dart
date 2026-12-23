@@ -32,6 +32,18 @@ void main() {
     // Saved copies are still switched on for the next sign-in.
     expect(await LocalCache.isEnabled(), isTrue);
 
+    // A read that lands after sign-out must not put a copy back.
+    await LocalCache.save('wifi:router@test/x', [
+      {'ssid': 'Home', 'psk': 'secret'}
+    ]);
+    expect(await LocalCache.load('wifi:router@test/x'), isNull);
+    // The next session saves again.
+    LocalCache.signedIn();
+    await LocalCache.save('wifi:router@test/x', [
+      {'ssid': 'Home', 'psk': 'secret'}
+    ]);
+    expect(await LocalCache.load('wifi:router@test/x'), isNotNull);
+
     try {
       await tmp.delete(recursive: true);
     } on FileSystemException {

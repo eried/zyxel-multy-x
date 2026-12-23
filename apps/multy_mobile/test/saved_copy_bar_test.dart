@@ -18,6 +18,8 @@ void main() {
     // Beside nothing: the title stands alone.
     expect(find.text('WiFi'), findsOneWidget);
 
+    expect(savedCopyLabel(DateTime.now()), 'Saved copy from a moment ago');
+
     await tester.pumpWidget(app(null));
     expect(find.textContaining('Saved copy'), findsNothing);
   });

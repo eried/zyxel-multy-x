@@ -77,6 +77,10 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   open quickly (WiFi names and passwords, the device list, port rules)
   stayed on the phone after sign-out. They are now deleted with the
   session; the mesh map arrangement is kept.
+- **A late answer could put a saved copy back after sign-out.** A
+  read still on its way to the router when you signed out wrote its
+  copy to the phone a moment after the copies were deleted. Nothing is
+  saved now until the next sign-in.
 - **Sign out on a single tap.** The sign-out icon in the corner of
   the Site tab signed you out at once. It now asks first.
 - **Slow start, tabs disagreeing.** Site, Mesh and Devices each asked
