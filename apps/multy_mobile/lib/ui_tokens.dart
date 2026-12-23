@@ -449,9 +449,31 @@ String relativeAge(DateTime at) {
 /// refresh by pulling down (and by themselves), so there is no refresh
 /// button to show that a read is running; this does. Always the same
 /// height, so the page does not shift when it appears.
-PreferredSizeWidget loadingBar(bool loading) => PreferredSize(
-      preferredSize: const Size.fromHeight(2),
-      child: loading
-          ? const LinearProgressIndicator(minHeight: 2)
-          : const SizedBox(height: 2),
+/// The strip under a screen's title: the thin loading bar and, while
+/// the screen shows a saved copy ([savedAt] set), one quiet line saying
+/// so. Every tab says it the same way, in the same place.
+PreferredSizeWidget loadingBar(bool loading, {DateTime? savedAt}) =>
+    PreferredSize(
+      preferredSize: Size.fromHeight(savedAt == null ? 2 : 28),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (savedAt != null)
+          SizedBox(
+            height: 26,
+            child: Builder(builder: (context) {
+              final c = Theme.of(context).colorScheme.onSurfaceVariant;
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(children: [
+                  Icon(Icons.history, size: 14, color: c),
+                  const SizedBox(width: 6),
+                  Text('Saved copy from ${relativeAge(savedAt)}',
+                      style: TextStyle(color: c, fontSize: 12)),
+                ]),
+              );
+            }),
+          ),
+        loading
+            ? const LinearProgressIndicator(minHeight: 2)
+            : const SizedBox(height: 2),
+      ]),
     );

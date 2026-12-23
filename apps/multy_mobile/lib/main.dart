@@ -912,7 +912,8 @@ class _SiteScreenState extends State<SiteScreen>
     return Scaffold(
       appBar: AppBar(
         title: const Text('Site'),
-        bottom: loadingBar(_loading),
+        bottom: loadingBar(_loading,
+            savedAt: _fromCache ? _fetchedAt : null),
         actions: [
           IconButton(
               tooltip: 'Sign out',
@@ -1011,11 +1012,9 @@ class _SiteScreenState extends State<SiteScreen>
               ),
             ),
             const SizedBox(height: 8),
-            if (_fetchedAt != null)
+            if (_fetchedAt != null && !_fromCache)
               Text(
-                _fromCache
-                    ? 'Cached snapshot, ${relativeAge(_fetchedAt!)}'
-                    : 'Last refreshed ${relativeAge(_fetchedAt!)}',
+                'Last refreshed ${relativeAge(_fetchedAt!)}',
                 style: Theme.of(context).textTheme.bodySmall,
                 textAlign: TextAlign.center,
               ),
@@ -1505,7 +1504,8 @@ class _DevicesScreenState extends State<DevicesScreen>
                 ),
               ]
             : null,
-        bottom: loadingBar(_loading),
+        bottom: loadingBar(_loading,
+            savedAt: _fromCache ? _fetchedAt : null),
       ),
       body: _body(),
     );
@@ -1532,17 +1532,9 @@ class _DevicesScreenState extends State<DevicesScreen>
                   color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const Spacer(),
-            if (_fetchedAt != null)
-              Text(
-                _fromCache
-                    ? 'cached · ${relativeAge(_fetchedAt!)}'
-                    : relativeAge(_fetchedAt!),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: _fromCache
-                          ? Theme.of(context).colorScheme.onSurfaceVariant
-                          : null,
-                    ),
-              ),
+            if (_fetchedAt != null && !_fromCache)
+              Text(relativeAge(_fetchedAt!),
+                  style: Theme.of(context).textTheme.bodySmall),
           ]),
         ),
         Expanded(
@@ -2254,19 +2246,9 @@ class _WifiScreenState extends State<WifiScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Row(children: [
-          const Text('WiFi'),
-          if (_fromCache && _fetchedAt != null) ...[
-            const SizedBox(width: 10),
-            Text(
-              'cached · ${relativeAge(_fetchedAt!)}',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-            ),
-          ],
-        ]),
-        bottom: loadingBar(_loading),
+        title: const Text('WiFi'),
+        bottom: loadingBar(_loading,
+            savedAt: _fromCache ? _fetchedAt : null),
       ),
       body: _error != null && _networks == null
           ? RouterErrorView(error: _error!, onRetry: _refresh)

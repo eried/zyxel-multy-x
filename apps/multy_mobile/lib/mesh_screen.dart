@@ -294,18 +294,7 @@ class _MeshScreenState extends State<MeshScreen>
       appBar: AppBar(
         backgroundColor: palette.canvas,
         surfaceTintColor: Colors.transparent,
-        title: Row(children: [
-          const Text('Mesh'),
-          if (_cachedAt != null) ...[
-            const SizedBox(width: 10),
-            Text(
-              'cached · ${relativeAge(_cachedAt!)}',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: palette.label,
-                  ),
-            ),
-          ],
-        ]),
+        title: const Text('Mesh'),
         actions: [
           IconButton(
             tooltip: 'Fit to view',
@@ -331,7 +320,7 @@ class _MeshScreenState extends State<MeshScreen>
             ]),
           ),
         ],
-        bottom: loadingBar(_loading),
+        bottom: loadingBar(_loading, savedAt: _cachedAt),
       ),
       body: (_error != null && _devices == null)
           ? RouterErrorView(error: _error!, onRetry: _refresh)

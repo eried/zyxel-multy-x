@@ -34,6 +34,11 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   someone asks for the WiFi.
 
 ### Changed
+- **One way to say "saved copy".** Site, Mesh, Devices and WiFi each
+  marked a saved copy differently (small "cached" text beside the big
+  title, or a footer). All four now show the same quiet line under the
+  title, "Saved copy from 5 min ago", which goes away when the router
+  answers.
 - **Site rows say what is set.** DHCP reservations and Port forwarding
   show a count ("3 devices keep their address", "5 ports open") once
   their lists have been opened, in place of "Static IP per device" and
