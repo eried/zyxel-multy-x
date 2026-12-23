@@ -33,14 +33,17 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   open. A thin line under the title shows when a read is running. The
   mesh map, which cannot be pulled, has "Read again" under Filters.
   Internet (WAN) and LAN Scan gained pull-to-refresh.
-- **Smaller buttons.** The full-width "Add rule", WiFi "Save" and
-  "Reboot main router" buttons are now compact. Empty lists say so in
+- **Smaller buttons.** The full-width "Add rule", WiFi "Save",
+  "Reboot main router" and the two sign-in screen buttons are now
+  compact. Empty lists say so in
   words instead of repeating the Add button.
 - **Mesh map names.** Long device names next to each other no longer
   run into one another. The signal ring labels and the backhaul
   marker move to a clear spot instead of sitting on a name.
 
 ### Fixed
+- **Sign out on a single tap.** The sign-out icon in the corner of
+  the Site tab signed you out at once. It now asks first.
 - **Slow start, tabs disagreeing.** Site, Mesh and Devices each asked
   the router for the same client list, one request at a time, so a
   start took about a minute and Site could show an older device count

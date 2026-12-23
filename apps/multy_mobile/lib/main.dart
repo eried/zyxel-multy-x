@@ -265,7 +265,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 16),
               ],
-              FilledButton.icon(
+              Center(
+                  child: FilledButton.icon(
                 onPressed: _busy ? null : _startLogin,
                 icon: _busy
                     ? const SizedBox(
@@ -273,16 +274,17 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.login),
                 label: const Text('Sign in with MyZyxel'),
-              ),
+              )),
               const SizedBox(height: 12),
-              OutlinedButton.icon(
+              Center(
+                  child: OutlinedButton.icon(
                 onPressed: _busy
                     ? null
                     : () => Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => const LanScanScreen())),
                 icon: const Icon(Icons.wifi_find),
                 label: const Text('Scan LAN (no login)'),
-              ),
+              )),
               const SizedBox(height: 32),
             ],
           ),
@@ -290,6 +292,30 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
+}
+
+/// Signing out is one icon in a corner, and getting back in means the
+/// MyZyxel sign-in again, so a stray tap must not be enough.
+Future<void> confirmSignOut(
+    BuildContext context, VoidCallback signOut) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (dctx) => AlertDialog(
+      title: const Text('Sign out?'),
+      content: const Text(
+          'You will need to sign in with MyZyxel again to reach your '
+          'routers. Nothing on the routers changes.'),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(dctx, false),
+            child: const Text('Cancel')),
+        FilledButton(
+            onPressed: () => Navigator.pop(dctx, true),
+            child: const Text('Sign out')),
+      ],
+    ),
+  );
+  if (ok == true) signOut();
 }
 
 // ───── Home shell (bottom nav) ──────────────────────────────────────────────
@@ -415,7 +441,9 @@ class _HomeShellState extends State<HomeShell> {
           title: const Text('Open Multy'),
           actions: [
             IconButton(
-                onPressed: widget.onLogout, icon: const Icon(Icons.logout)),
+                tooltip: 'Sign out',
+                onPressed: () => confirmSignOut(context, widget.onLogout),
+                icon: const Icon(Icons.logout)),
           ],
         ),
         body: Center(
@@ -861,7 +889,7 @@ class _SiteScreenState extends State<SiteScreen>
         actions: [
           IconButton(
               tooltip: 'Sign out',
-              onPressed: widget.onLogout,
+              onPressed: () => confirmSignOut(context, widget.onLogout),
               icon: const Icon(Icons.logout)),
         ],
       ),
