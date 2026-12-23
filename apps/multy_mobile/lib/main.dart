@@ -959,12 +959,7 @@ class _SiteScreenState extends State<SiteScreen>
               child: ListTile(
                 leading: const Icon(Icons.pin),
                 title: const Text('DHCP reservations'),
-                subtitle: Text(switch (_reservedCount) {
-                  null => 'Keep a device on the same address',
-                  0 => 'No device has a fixed address',
-                  1 => '1 device keeps its address',
-                  final n => '$n devices keep their address',
-                }),
+                subtitle: Text(reservedSummary(_reservedCount)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context)
                     .push(MaterialPageRoute(
@@ -976,12 +971,7 @@ class _SiteScreenState extends State<SiteScreen>
               child: ListTile(
                 leading: const Icon(Icons.swap_horiz),
                 title: const Text('Port forwarding'),
-                subtitle: Text(switch (_portCount) {
-                  null => 'Let the internet reach a device',
-                  0 => 'No ports open',
-                  1 => '1 port open',
-                  final n => '$n ports open',
-                }),
+                subtitle: Text(portSummary(_portCount)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context)
                     .push(MaterialPageRoute(
@@ -2932,6 +2922,23 @@ class _DhcpScreenState extends State<DhcpScreen> {
 }
 
 // ───── Port forwarding ──────────────────────────────────────────────────────
+
+/// The Site row for DHCP reservations: how many there are, or what the
+/// screen is for while the count is not known yet.
+String reservedSummary(int? count) => switch (count) {
+      null => 'Keep a device on the same address',
+      0 => 'No device has a fixed address',
+      1 => '1 device keeps its address',
+      final n => '$n devices keep their address',
+    };
+
+/// The Site row for port forwarding, likewise.
+String portSummary(int? count) => switch (count) {
+      null => 'Let the internet reach a device',
+      0 => 'No ports open',
+      1 => '1 port open',
+      final n => '$n ports open',
+    };
 
 /// How long to wait for the router's answer to a rule edit.
 Duration portForwardReplyWait = const Duration(seconds: 12);
