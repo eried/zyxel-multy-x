@@ -707,7 +707,13 @@ class _SiteScreenState extends State<SiteScreen>
     _hydrateFromCache();
     _refresh();
     _loadCounts();
+    // A port or reservation added from another tab changes the counts.
+    activeTab.addListener(_onTabShown);
     widget.service.reconnected.addListener(_onReconnected);
+  }
+
+  void _onTabShown() {
+    if (activeTab.value == 0) _loadCounts();
   }
 
   void _onReconnected() {
@@ -716,6 +722,7 @@ class _SiteScreenState extends State<SiteScreen>
 
   @override
   void dispose() {
+    activeTab.removeListener(_onTabShown);
     widget.service.reconnected.removeListener(_onReconnected);
     super.dispose();
   }
