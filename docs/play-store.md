@@ -79,6 +79,14 @@ addresses and MAC addresses in the screenshots.
   impersonation. The first line of the description says it is
   unofficial; if the review still objects, a neutral name is the
   fallback.
+- **The sign-in uses the official app's identity.** Open Multy signs
+  in with the OAuth client id, secret and return address
+  (`multyauth://`) that ship in Zyxel's own app, because Zyxel offers
+  no way to register another. To Zyxel's servers it looks like their
+  app. Zyxel could object to that or switch it off at any time, and a
+  complaint from them is the likeliest way for the listing to be taken
+  down. With both apps installed, Android may also ask which one
+  should finish the sign-in.
 - **Reviewers cannot sign in.** The app is useless without a paired
   router. In "App access", say that it needs the user's own MyZyxel
   account and router, and that no test account can be provided.
