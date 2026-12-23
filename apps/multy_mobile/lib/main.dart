@@ -2292,13 +2292,56 @@ class _WifiScreenState extends State<WifiScreen>
               _kv('Bands', n.bands.join(' + ')),
               _kv('Security', n.security),
               _kv('Status', n.enabled ? 'Enabled' : 'Disabled'),
-              _kv('Password',
-                  n.passphrase.isEmpty ? '(none)' : '•' * n.passphrase.length),
+              if (n.passphrase.isEmpty)
+                _kv('Password', '(none)')
+              else
+                _passwordRow(n),
             ],
           ),
         ),
       ),
     );
+  }
+
+  // Networks whose password is shown in clear, by name. Hidden again
+  // when the tab is rebuilt from scratch, never saved.
+  final _shown = <String>{};
+
+  /// The password, hidden until asked for, with a way to copy it: the
+  /// usual reason to open this tab is to give someone the WiFi.
+  Widget _passwordRow(WifiNetwork n) {
+    final cs = Theme.of(context).colorScheme;
+    final shown = _shown.contains(n.ssid);
+    return Row(children: [
+      SizedBox(
+          width: 90,
+          child: Text('Password', style: TextStyle(color: cs.onSurfaceVariant))),
+      Expanded(
+        child: Text(shown ? n.passphrase : '•' * n.passphrase.length,
+            overflow: TextOverflow.ellipsis),
+      ),
+      IconButton(
+        tooltip: shown ? 'Hide password' : 'Show password',
+        visualDensity: VisualDensity.compact,
+        iconSize: 20,
+        icon: Icon(shown ? Icons.visibility_off : Icons.visibility),
+        onPressed: () => setState(() {
+          shown ? _shown.remove(n.ssid) : _shown.add(n.ssid);
+        }),
+      ),
+      IconButton(
+        tooltip: 'Copy password',
+        visualDensity: VisualDensity.compact,
+        iconSize: 20,
+        icon: const Icon(Icons.copy),
+        onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: n.passphrase));
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text('Password for ${n.ssid} copied')));
+        },
+      ),
+    ]);
   }
 
   Widget _kv(String k, String v) {

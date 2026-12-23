@@ -21,6 +21,10 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   device" (ticked by default), so the rule cannot break when the
   router hands the device a different address.
 
+- **Show and copy the WiFi password.** Each network on the WiFi tab
+  has an eye button to show its password and a copy button, for when
+  someone asks for the WiFi.
+
 ### Changed
 - **"Open a port to this device"** goes straight to the form. The rule
   list no longer flashes by first, and backing out returns to where
