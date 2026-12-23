@@ -142,6 +142,7 @@ class _BootstrapState extends State<_Bootstrap> {
   void _onLogout() async {
     final f = await _sessionFile();
     if (await f.exists()) await f.delete();
+    await LocalCache.clearSnapshots();
     if (!mounted) return;
     setState(() => _session = null);
   }

@@ -98,6 +98,11 @@ class LocalCache {
     }
   }
 
+  /// Removes every saved copy. Called on sign-out: the copies hold WiFi
+  /// passwords and the list of devices, which should not outlive the
+  /// session on the phone. The map arrangement and the switch stay.
+  static Future<void> clearSnapshots() => _clearSnapshots();
+
   static Future<void> _clearSnapshots() async {
     try {
       final d = await _dir();
