@@ -21,6 +21,10 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   device" (ticked by default), so the rule cannot break when the
   router hands the device a different address.
 
+- **Scan to join.** Each network on the WiFi tab has a QR button: a
+  guest points their phone camera at the code and joins, with no
+  password to type. The code is drawn by the app itself, with no new
+  dependency.
 - **Show and copy the WiFi password.** Each network on the WiFi tab
   has an eye button to show its password and a copy button, for when
   someone asks for the WiFi.

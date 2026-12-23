@@ -24,6 +24,7 @@ import 'signal_quality.dart';
 import 'site_switcher.dart';
 import 'tab_refresh.dart';
 import 'local_cache.dart';
+import 'wifi_qr.dart';
 import 'ui_tokens.dart';
 import 'zapi_service.dart';
 
@@ -2328,6 +2329,14 @@ class _WifiScreenState extends State<WifiScreen>
         onPressed: () => setState(() {
           shown ? _shown.remove(n.ssid) : _shown.add(n.ssid);
         }),
+      ),
+      IconButton(
+        tooltip: 'Show a code to scan',
+        visualDensity: VisualDensity.compact,
+        iconSize: 20,
+        icon: const Icon(Icons.qr_code_2),
+        onPressed: () =>
+            showWifiQr(context, ssid: n.ssid, password: n.passphrase),
       ),
       IconButton(
         tooltip: 'Copy password',
