@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'dns_presets.dart';
 import 'error_view.dart';
 import 'zapi_service.dart';
 
@@ -311,6 +312,18 @@ class _DnsDialogState extends State<_DnsDialog> {
     super.dispose();
   }
 
+  /// The known service the fields hold right now, if any.
+  DnsPreset? get _preset => dnsPresetFor([for (final c in _ctrls) c.text]);
+
+  void _usePreset(DnsPreset p) {
+    setState(() {
+      for (var i = 0; i < _ctrls.length; i++) {
+        _ctrls[i].text = i < p.servers.length ? p.servers[i] : '';
+      }
+      _error = null;
+    });
+  }
+
   void _save() {
     if (_fromIsp) {
       Navigator.pop(context, const _DnsChoice(fromIsp: true, servers: []));
@@ -350,12 +363,42 @@ class _DnsDialogState extends State<_DnsDialog> {
                 _error = null;
               }),
             ),
+            if (!_fromIsp) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(spacing: 8, runSpacing: 4, children: [
+                  for (final p in dnsPresets)
+                    ChoiceChip(
+                      label: Text(p.name),
+                      tooltip: p.note,
+                      selected: identical(_preset, p),
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) => _usePreset(p),
+                    ),
+                ]),
+              ),
+              if (_preset != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 2),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(_preset!.note,
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant)),
+                  ),
+                ),
+            ],
             if (!_fromIsp)
               for (var i = 0; i < 3; i++)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: TextField(
                     controller: _ctrls[i],
+                    onChanged: (_) => setState(() {}),
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                     decoration: InputDecoration(

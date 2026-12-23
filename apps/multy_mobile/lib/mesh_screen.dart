@@ -1183,6 +1183,32 @@ class _MeshWorldState extends State<_MeshWorld>
         }
       }
 
+      // The backhaul marker sits halfway along each extender's tie.
+      // Devices keep their icon and their name off it.
+      if (n.kind != _Kind.extender) {
+        for (final e in _nodes) {
+          if (e.kind != _Kind.extender) continue;
+          final hub = _byId[e.orbitCenterId];
+          if (hub == null) continue;
+          final mid = (hub.pos + e.pos) / 2;
+          // Icon: a plain circle around the marker.
+          final di = n.pos - mid;
+          final needI = n.radius + 34;
+          if (di.distanceSquared < needI * needI && di.distance > 0.01) {
+            repel += di / di.distance * (needI - di.distance) * 200.0;
+          }
+          // Name: a wide, flat box under the icon.
+          final dc = n.pos + Offset(0, n.radius + 22) - mid;
+          final overX = n.captionWidth / 2 + 32 - dc.dx.abs();
+          final overY = _captionHeight / 2 + 14 - dc.dy.abs();
+          if (overX > 0 && overY > 0) {
+            repel += overX < overY
+                ? Offset(dc.dx < 0 ? -overX : overX, 0) * 200.0
+                : Offset(0, dc.dy < 0 ? -overY : overY) * 200.0;
+          }
+        }
+      }
+
       final force = radialForce + angularForce + repel;
       n.vel = (n.vel + force * dt) * 0.72;
       var step = n.vel * dt;
@@ -1456,6 +1482,37 @@ class _MeshPainter extends CustomPainter {
 
   Offset _p(Offset w) => w * zoom + pan;
 
+  // How far a spot is from the nearest icon or caption, in screen
+  // pixels. Captions are wide and flat, so sideways distance counts
+  // for a third.
+  double _clearance(Offset at) {
+    var best = double.infinity;
+    for (final n in nodes) {
+      final p = _p(n.pos);
+      final r = n.radius * zoom;
+      final icon = (at - p).distance - r;
+      final c = at - (p + Offset(0, r + 22));
+      final caption = math.sqrt(c.dx * c.dx / 9 + c.dy * c.dy);
+      best = math.min(best, math.min(icon, caption));
+    }
+    return best;
+  }
+
+  // The first spot, unless a later one is clearly less crowded. The
+  // margin keeps a label from hopping about while nodes settle.
+  Offset _clearest(List<Offset> spots) {
+    var pick = spots.first;
+    var room = _clearance(pick);
+    for (final s in spots.skip(1)) {
+      final c = _clearance(s);
+      if (c > room + 8) {
+        pick = s;
+        room = c;
+      }
+    }
+    return pick;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (nodes.isEmpty) return;
@@ -1496,10 +1553,15 @@ class _MeshPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      // Lower-right of the ring, clear of the extender above.
-      final at = cp +
-          Offset(math.cos(math.pi / 4), math.sin(math.pi / 4)) *
-              (ring.radius * zoom);
+      // Lower-right of the ring, clear of the extender above, or
+      // elsewhere on the lower half when a device sits there.
+      final at = _clearest([
+        for (final deg in const [45, 30, 60, 75, 105, 120, 135, 150])
+          cp +
+              Offset(math.cos(deg * math.pi / 180),
+                      math.sin(deg * math.pi / 180)) *
+                  (ring.radius * zoom),
+      ]);
       final box = RRect.fromRectAndRadius(
           Rect.fromCenter(
               center: at, width: tp.width + 10, height: tp.height + 4),
@@ -1538,7 +1600,11 @@ class _MeshPainter extends CustomPainter {
 
         // "backhaul XX%" pill at the tie midpoint, painted after the
         // nodes so a client sitting on the line cannot cover it.
-        final mid = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2);
+        // Slides along the tie to keep off any device's name.
+        final mid = _clearest([
+          for (final t in const [0.5, 0.4, 0.6, 0.3, 0.7])
+            Offset.lerp(a, b, t)!,
+        ]);
         pills.add(() => _paintPill(canvas, mid, 'bh $rssi%', col));
         continue;
       }

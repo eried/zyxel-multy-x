@@ -12,6 +12,10 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   Home Assistant, Minecraft, cameras, mail and more). Picking one fills
   in the name, protocol and port. Protocol now sits beside the name.
 
+- **DNS presets.** The DNS editor offers Cloudflare, Google, Quad9,
+  AdGuard, Cloudflare Family and OpenDNS as one-tap choices, with a
+  line on what each is for. The one in use is highlighted.
+
 ### Changed
 - **"Open a port to this device"** goes straight to the form. The rule
   list no longer flashes by first, and backing out returns to where
@@ -28,7 +32,8 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   "Reboot main router" buttons are now compact. Empty lists say so in
   words instead of repeating the Add button.
 - **Mesh map names.** Long device names next to each other no longer
-  run into one another.
+  run into one another. The signal ring labels and the backhaul
+  marker move to a clear spot instead of sitting on a name.
 
 ### Fixed
 - **Slow start, tabs disagreeing.** Site, Mesh and Devices each asked
