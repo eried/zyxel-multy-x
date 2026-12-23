@@ -1808,7 +1808,7 @@ class _DevicesScreenState extends State<DevicesScreen>
                     enabled: hasIp,
                     onTap: () {
                       Navigator.pop(ctx);
-                      openPortTo(context, widget.service, d.ipv4);
+                      openPortTo(context, widget.service, d.ipv4, mac: d.mac);
                     },
                   );
                 },
@@ -2819,11 +2819,23 @@ Duration portForwardSettleDelay = const Duration(seconds: 6);
 /// filled in, then on to the rule list, which adds the rule as soon as
 /// it has the router's list. Backing out of the form goes back to
 /// where the user was.
-Future<void> openPortTo(
-    BuildContext context, ZapiService service, String ip) async {
+///
+/// With the device's [mac], the form also offers to reserve the address
+/// when the router has no reservation for it: a forwarded port points
+/// at an address, and without a reservation the device can be handed a
+/// different one.
+Future<void> openPortTo(BuildContext context, ZapiService service, String ip,
+    {String? mac}) async {
   final nav = Navigator.of(context);
+  final unreserved = mac == null || mac.isEmpty
+      ? null
+      : service
+          .fetchDhcpReservations()
+          .then((l) => !l.any((r) => r.mac.toLowerCase() == mac.toLowerCase()))
+          .catchError((_) => false);
   final rule = await nav.push<_NewPortForward>(MaterialPageRoute(
-      builder: (_) => EditPortForwardScreen(presetIp: ip)));
+      builder: (_) => EditPortForwardScreen(
+          presetIp: ip, reserveMac: mac, unreserved: unreserved)));
   if (rule == null) return;
   await nav.push(MaterialPageRoute(
       builder: (_) => PortForwardScreen._adding(service, rule)));
@@ -3116,6 +3128,22 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
       ]);
       _lockRows = false;
     });
+    // The reservation goes first: adding the rule makes the router
+    // reload its NAT table, which cuts the connection for a moment.
+    final mac = rule.reserveMac;
+    if (mac != null) {
+      setState(() => _loading = true);
+      String note;
+      try {
+        await widget.service.setDhcpReservation(mac: mac, ipv4: rule.localIp);
+        note = '${rule.localIp} is now reserved for the device';
+      } catch (e) {
+        note = failureMessage("Couldn't reserve ${rule.localIp}", e);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(note)));
+    }
     final lost = await _send(
         () => widget.service.addPortForward(
               service: rule.service,
@@ -3357,16 +3385,32 @@ class _NewPortForward {
     required this.externalPort,
     required this.internalPort,
     required this.localIp,
+    this.reserveMac,
   });
   final String service;
   final String protocol;
   final int externalPort;
   final int internalPort;
   final String localIp;
+
+  /// Set when [localIp] should also be reserved for this device.
+  final String? reserveMac;
 }
 
 class EditPortForwardScreen extends StatefulWidget {
-  const EditPortForwardScreen({super.key, this.initial, this.presetIp});
+  const EditPortForwardScreen(
+      {super.key,
+      this.initial,
+      this.presetIp,
+      this.reserveMac,
+      this.unreserved});
+
+  /// The device the rule is for, when opened from that device.
+  final String? reserveMac;
+
+  /// Completes true when the router has no reservation for
+  /// [reserveMac], which is when the form offers to make one.
+  final Future<bool>? unreserved;
 
   /// Target address to start a new rule with.
   final String? presetIp;
@@ -3386,12 +3430,19 @@ class _EditPortForwardScreenState extends State<EditPortForwardScreen> {
 
   bool get _editing => widget.initial != null;
 
+  /// Whether to offer the reservation, and the user's answer.
+  bool _offerReserve = false;
+  bool _reserve = true;
+
   @override
   void initState() {
     super.initState();
     final r = widget.initial;
     if (r == null) {
       _localIp.text = widget.presetIp ?? '';
+      widget.unreserved?.then((v) {
+        if (mounted && v) setState(() => _offerReserve = true);
+      });
       return;
     }
     _service.text = r.service;
@@ -3430,6 +3481,10 @@ class _EditPortForwardScreenState extends State<EditPortForwardScreen> {
         _NewPortForward(
           service: name, protocol: _protocol,
           externalPort: ext, internalPort: int_, localIp: ip,
+          // Only for the address the form was opened with.
+          reserveMac: _offerReserve && _reserve && ip == widget.presetIp
+              ? widget.reserveMac
+              : null,
         ));
   }
 
@@ -3577,6 +3632,17 @@ class _EditPortForwardScreenState extends State<EditPortForwardScreen> {
               hintText: '192.168.212.100',
             ),
           ),
+          if (_offerReserve)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _reserve,
+              onChanged: (v) => setState(() => _reserve = v ?? false),
+              title: const Text('Keep this address for the device'),
+              subtitle: const Text(
+                  'Otherwise the router may give it another address '
+                  'later and the rule stops working.'),
+            ),
           const SizedBox(height: 20),
           Align(
             alignment: Alignment.centerRight,

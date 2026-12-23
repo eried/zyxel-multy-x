@@ -583,7 +583,7 @@ class _MeshScreenState extends State<MeshScreen>
                   subtitle: Text('New port forward to ${n.ip}'),
                   onTap: () {
                     Navigator.pop(ctx);
-                    openPortTo(context, widget.service, n.ip);
+                    openPortTo(context, widget.service, n.ip, mac: n.mac);
                   },
                 ),
               ],

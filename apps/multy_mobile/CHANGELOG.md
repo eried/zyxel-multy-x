@@ -16,6 +16,11 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   AdGuard, Cloudflare Family and OpenDNS as one-tap choices, with a
   line on what each is for. The one in use is highlighted.
 
+- **Reserve the address with the port.** Opening a port from a device
+  that has no DHCP reservation offers "Keep this address for the
+  device" (ticked by default), so the rule cannot break when the
+  router hands the device a different address.
+
 ### Changed
 - **"Open a port to this device"** goes straight to the form. The rule
   list no longer flashes by first, and backing out returns to where
