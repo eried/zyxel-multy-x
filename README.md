@@ -50,10 +50,11 @@ See [`apps/multy_mobile/CHANGELOG.md`](apps/multy_mobile/CHANGELOG.md).
 - All-settings probe: firewall / AiShield / WAN / UPnP /
   firmware, each shown with its status and a readable screen on tap.
 - Export a JSON snapshot of every probed module.
-- **Offline-friendly:** Site, Mesh, Devices and WiFi each cache their
-  last snapshot per router and paint instantly on cold open, with a
-  muted "cached · N min ago" label until the live fetch lands. Toggle
-  in All settings.
+- **Opens at once:** Site, Mesh, Devices, WiFi, DHCP and port
+  forwarding keep a saved copy of their last reading per router and
+  show it straight away, with a "Saved copy from N min ago" line under
+  the title until the router answers. Switch it off under All settings.
+  The copies are deleted at sign-out and never leave the phone.
 - Material 3 with a brand seed colour, dark theme follows the OS.
 
 ## The access problem (please read before resetting anything)
