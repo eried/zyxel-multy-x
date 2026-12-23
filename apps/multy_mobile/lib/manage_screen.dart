@@ -141,14 +141,7 @@ class _ManageScreenState extends State<ManageScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('All settings'),
-        actions: [
-          // Hide the appbar spinner while first-load tiles already
-          // show their own spinner; only re-enable when refreshing.
-          IconButton(
-            onPressed: _loading ? null : _refresh,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
+        bottom: loadingBar(_loading),
       ),
       body: RefreshIndicator(
         onRefresh: _refresh,

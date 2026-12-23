@@ -9,6 +9,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'port_templates.dart';
+
 // ─── Palette ────────────────────────────────────────────────────────────
 //
 // The source of truth for every hand-picked color. Everywhere else
@@ -198,7 +200,23 @@ IconData iconForPortForward({required String name, required int externalPort}) {
   if (n.contains('mqtt')) return Icons.podcasts;
   if (n.contains('git')) return Icons.merge;
 
-  // Port-based fallback — well-known ports.
+  // A rule made from a known service gets that kind's glyph.
+  for (final t in portTemplates) {
+    if (t.name.toLowerCase() != n) continue;
+    final k = t.keywords;
+    if (k.contains('game')) return Icons.sports_esports;
+    if (k.contains('voice')) return Icons.headset_mic_outlined;
+    if (k.contains('database')) return Icons.storage;
+    if (k.contains('email')) return Icons.mail_outline;
+    if (k.contains('vpn')) return Icons.shield_outlined;
+    if (k.contains('media')) return Icons.movie_filter_outlined;
+    if (k.contains('dashboard') || k.contains('docker')) {
+      return Icons.dashboard_outlined;
+    }
+    break;
+  }
+
+  // Port-based fallback: well-known ports.
   switch (externalPort) {
     case 22:
       return Icons.terminal;
@@ -426,3 +444,14 @@ String relativeAge(DateTime at) {
   if (secs < 3600) return '${secs ~/ 60} min ago';
   return '${secs ~/ 3600} h ago';
 }
+
+/// Thin progress line for the bottom edge of an app bar. Screens
+/// refresh by pulling down (and by themselves), so there is no refresh
+/// button to show that a read is running; this does. Always the same
+/// height, so the page does not shift when it appears.
+PreferredSizeWidget loadingBar(bool loading) => PreferredSize(
+      preferredSize: const Size.fromHeight(2),
+      child: loading
+          ? const LinearProgressIndicator(minHeight: 2)
+          : const SizedBox(height: 2),
+    );

@@ -4,7 +4,10 @@
 // once at start and then sits on that snapshot. Coming back to a tab,
 // or back to the app, after a while showed data that could be an hour
 // old with no sign that it was. A tab now reads again when it is
-// shown and its last read is older than [tabStaleAfter].
+// shown and its last read is older than [tabStaleAfter], and keeps
+// doing so for as long as it stays on screen.
+
+import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
@@ -32,17 +35,28 @@ mixin RefreshWhenShown<T extends StatefulWidget> on State<T> {
 
   late final AppLifecycleListener _lifecycle;
 
+  // While a tab stays on screen it keeps itself current, so nobody
+  // has to ask for a refresh (the mesh map cannot even be pulled down).
+  Timer? _keepCurrent;
+
   @override
   void initState() {
     super.initState();
     activeTab.addListener(refreshIfStale);
     _lifecycle = AppLifecycleListener(onResume: refreshIfStale);
+    _keepCurrent = Timer.periodic(const Duration(seconds: 20), (_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == null || state == AppLifecycleState.resumed) {
+        refreshIfStale();
+      }
+    });
   }
 
   @override
   void dispose() {
     activeTab.removeListener(refreshIfStale);
     _lifecycle.dispose();
+    _keepCurrent?.cancel();
     super.dispose();
   }
 

@@ -232,11 +232,7 @@ class _ParentalControlScreenState extends State<ParentalControlScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Parental control'),
-        actions: [
-          IconButton(
-              onPressed: _loading ? null : _refresh,
-              icon: const Icon(Icons.refresh)),
-        ],
+        bottom: loadingBar(_loading),
       ),
       floatingActionButton: _rules == null || _devices == null
           ? null

@@ -6,6 +6,30 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
 
 ## Unreleased
 
+### Added
+- **Known services in the port forward form.** The Service field
+  suggests about 45 common services as you type (SSH, WireGuard, Plex,
+  Home Assistant, Minecraft, cameras, mail and more). Picking one fills
+  in the name, protocol and port. Protocol now sits beside the name.
+
+### Changed
+- **"Open a port to this device"** goes straight to the form. The rule
+  list no longer flashes by first, and backing out returns to where
+  you were.
+- **Port rules show progress on the row.** A rule being added, saved
+  or deleted has a spinner on its own row from the moment you confirm,
+  instead of the list sitting still for several seconds.
+- **No more refresh buttons.** Every list refreshes by pulling down,
+  and the four tabs re-read on their own about once a minute while
+  open. A thin line under the title shows when a read is running. The
+  mesh map, which cannot be pulled, has "Read again" under Filters.
+  Internet (WAN) and LAN Scan gained pull-to-refresh.
+- **Smaller buttons.** The full-width "Add rule", WiFi "Save" and
+  "Reboot main router" buttons are now compact. Empty lists say so in
+  words instead of repeating the Add button.
+- **Mesh map names.** Long device names next to each other no longer
+  run into one another.
+
 ### Fixed
 - **Slow start, tabs disagreeing.** Site, Mesh and Devices each asked
   the router for the same client list, one request at a time, so a

@@ -8,7 +8,7 @@ import 'package:flutter/scheduler.dart';
 import 'error_view.dart';
 import 'local_cache.dart';
 import 'mac_vendor.dart';
-import 'main.dart' show PortForwardScreen;
+import 'main.dart' show openPortTo;
 import 'signal_quality.dart';
 import 'tab_refresh.dart';
 import 'ui_tokens.dart';
@@ -330,12 +330,8 @@ class _MeshScreenState extends State<MeshScreen>
                 ),
             ]),
           ),
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _loading ? null : _refresh,
-            icon: const Icon(Icons.refresh),
-          ),
         ],
+        bottom: loadingBar(_loading),
       ),
       body: (_error != null && _devices == null)
           ? RouterErrorView(error: _error!, onRetry: _refresh)
@@ -451,9 +447,8 @@ class _MeshScreenState extends State<MeshScreen>
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
+                Row(children: [
+                  TextButton.icon(
                     onPressed: () {
                       _worldKey.currentState?.resetLayout();
                       Navigator.pop(context);
@@ -461,7 +456,20 @@ class _MeshScreenState extends State<MeshScreen>
                     icon: const Icon(Icons.undo, size: 18),
                     label: const Text('Undo all moves'),
                   ),
-                ),
+                  const Spacer(),
+                  // The map cannot be pulled down like a list, and it
+                  // re-reads by itself; this is for the impatient.
+                  TextButton.icon(
+                    onPressed: _loading
+                        ? null
+                        : () {
+                            Navigator.pop(context);
+                            _refresh();
+                          },
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Read again'),
+                  ),
+                ]),
                 const SizedBox(height: 8),
                 Row(children: [
                   TextButton.icon(
@@ -575,9 +583,7 @@ class _MeshScreenState extends State<MeshScreen>
                   subtitle: Text('New port forward to ${n.ip}'),
                   onTap: () {
                     Navigator.pop(ctx);
-                    Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => PortForwardScreen(
-                            service: widget.service, newRuleForIp: n.ip)));
+                    openPortTo(context, widget.service, n.ip);
                   },
                 ),
               ],
@@ -727,6 +733,12 @@ class _Node {
   final bool viaBackhaul;
   /// Backhaul RSSI of this client's uplink extender, when viaBackhaul.
   final int? backhaulRssi;
+
+  /// Rough width of the caption under the node, in map units. The
+  /// painter caps a caption at 160 wide plus its padding.
+  late final double captionWidth = math.min(
+          160.0, math.max(label.length * 6.2, sublabel.length * 4.9)) +
+      14;
 }
 
 class _Ring {
@@ -1155,6 +1167,20 @@ class _MeshWorldState extends State<_MeshWorld>
           final d = math.sqrt(d2);
           repel += (dd / d) * (minD - d) * 200.0;
         }
+        if (!otherIsUnit && n.kind != _Kind.extender) {
+          // Two long names on the same row run into each other even
+          // when the icons are well apart. Captions hang at the
+          // same offset under their nodes, so they overlap exactly
+          // when the nodes are this close; push along the cheaper axis.
+          final needW = (n.captionWidth + o.captionWidth) / 2 + 6;
+          final overX = needW - dd.dx.abs();
+          final overY = _captionHeight - dd.dy.abs();
+          if (overX > 0 && overY > 0) {
+            repel += overX < overY
+                ? Offset(dd.dx < 0 ? -overX : overX, 0) * 200.0
+                : Offset(0, dd.dy < 0 ? -overY : overY) * 200.0;
+          }
+        }
       }
 
       final force = radialForce + angularForce + repel;
@@ -1180,6 +1206,9 @@ class _MeshWorldState extends State<_MeshWorld>
       if (n.pinned) n.vel = Offset.zero;
     }
   }
+
+  // Two caption lines plus padding and a little air.
+  static const double _captionHeight = 32;
 
   // How far a client may sit off its signal ring to make room for a
   // neighbour's caption. About one ring-label step is 5% of signal.

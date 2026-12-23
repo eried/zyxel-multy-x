@@ -18,6 +18,7 @@ import 'mesh_screen.dart';
 import 'native_xmpp_transport.dart';
 import 'openmulty_mark.dart';
 import 'parental_screen.dart';
+import 'port_templates.dart';
 import 'router_history.dart';
 import 'signal_quality.dart';
 import 'site_switcher.dart';
@@ -856,12 +857,12 @@ class _SiteScreenState extends State<SiteScreen>
     return Scaffold(
       appBar: AppBar(
         title: const Text('Site'),
+        bottom: loadingBar(_loading),
         actions: [
           IconButton(
-              onPressed: _loading ? null : _refresh,
-              icon: const Icon(Icons.refresh)),
-          IconButton(
-              onPressed: widget.onLogout, icon: const Icon(Icons.logout)),
+              tooltip: 'Sign out',
+              onPressed: widget.onLogout,
+              icon: const Icon(Icons.logout)),
         ],
       ),
       body: RefreshIndicator(
@@ -941,10 +942,13 @@ class _SiteScreenState extends State<SiteScreen>
               ),
             ),
             const SizedBox(height: 8),
-            FilledButton.tonalIcon(
-              onPressed: _loading ? null : _confirmReboot,
-              icon: const Icon(Icons.restart_alt),
-              label: const Text('Reboot main router'),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _loading ? null : _confirmReboot,
+                icon: const Icon(Icons.restart_alt, size: 18),
+                label: const Text('Reboot main router'),
+              ),
             ),
             const SizedBox(height: 8),
             if (_fetchedAt != null)
@@ -1440,11 +1444,8 @@ class _DevicesScreenState extends State<DevicesScreen>
                   onPressed: _openBatchSheet,
                 ),
               ]
-            : [
-                IconButton(
-                    onPressed: _loading ? null : _refresh,
-                    icon: const Icon(Icons.refresh)),
-              ],
+            : null,
+        bottom: loadingBar(_loading),
       ),
       body: _body(),
     );
@@ -1807,10 +1808,7 @@ class _DevicesScreenState extends State<DevicesScreen>
                     enabled: hasIp,
                     onTap: () {
                       Navigator.pop(ctx);
-                      Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => PortForwardScreen(
-                              service: widget.service,
-                              newRuleForIp: d.ipv4)));
+                      openPortTo(context, widget.service, d.ipv4);
                     },
                   );
                 },
@@ -2208,11 +2206,7 @@ class _WifiScreenState extends State<WifiScreen>
             ),
           ],
         ]),
-        actions: [
-          IconButton(
-              onPressed: _loading ? null : _refresh,
-              icon: const Icon(Icons.refresh)),
-        ],
+        bottom: loadingBar(_loading),
       ),
       body: _error != null && _networks == null
           ? RouterErrorView(error: _error!, onRetry: _refresh)
@@ -2429,7 +2423,9 @@ class _EditWifiScreenState extends State<EditWifiScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          FilledButton.icon(
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
             onPressed: _saving ? null : _save,
             icon: _saving
                 ? const SizedBox(
@@ -2438,6 +2434,7 @@ class _EditWifiScreenState extends State<EditWifiScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.save),
             label: const Text('Save'),
+          ),
           ),
         ],
       ),
@@ -2743,11 +2740,7 @@ class _DhcpScreenState extends State<DhcpScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('DHCP reservations'),
-        actions: [
-          IconButton(
-              onPressed: _loading ? null : _refresh,
-              icon: const Icon(Icons.refresh)),
-        ],
+        bottom: loadingBar(_loading),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _loading ? null : _pickDeviceAndReserve,
@@ -2779,11 +2772,10 @@ class _DhcpScreenState extends State<DhcpScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 60),
               child: Center(
-                child: FilledButton.icon(
-                  onPressed: busy ? null : _pickDeviceAndReserve,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Reserve a device'),
-                ),
+                child: Text('No reservations',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color:
+                            Theme.of(context).colorScheme.onSurfaceVariant)),
               ),
             ),
           for (final r in list)
@@ -2823,12 +2815,28 @@ Duration portForwardReplyWait = const Duration(seconds: 12);
 /// Gap between quiet re-reads of the rule list after a change.
 Duration portForwardSettleDelay = const Duration(seconds: 6);
 
-class PortForwardScreen extends StatefulWidget {
-  const PortForwardScreen({super.key, required this.service, this.newRuleForIp});
+/// "Open a port to this device": straight to the form with the address
+/// filled in, then on to the rule list, which adds the rule as soon as
+/// it has the router's list. Backing out of the form goes back to
+/// where the user was.
+Future<void> openPortTo(
+    BuildContext context, ZapiService service, String ip) async {
+  final nav = Navigator.of(context);
+  final rule = await nav.push<_NewPortForward>(MaterialPageRoute(
+      builder: (_) => EditPortForwardScreen(presetIp: ip)));
+  if (rule == null) return;
+  await nav.push(MaterialPageRoute(
+      builder: (_) => PortForwardScreen._adding(service, rule)));
+}
 
-  /// When set, the "add" form opens by itself once the list has loaded,
-  /// with this address filled in as the target.
-  final String? newRuleForIp;
+class PortForwardScreen extends StatefulWidget {
+  const PortForwardScreen({super.key, required this.service})
+      : _addOnOpen = null;
+  const PortForwardScreen._adding(this.service, _NewPortForward rule)
+      : _addOnOpen = rule;
+
+  /// A rule to add as soon as the router's list is in.
+  final _NewPortForward? _addOnOpen;
   final ZapiService service;
   @override
   State<PortForwardScreen> createState() => _PortForwardScreenState();
@@ -2849,15 +2857,12 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
   void initState() {
     super.initState();
     _hydrate();
-    _refresh().then((_) {
-      if (mounted &&
-          widget.newRuleForIp != null &&
-          _status != null &&
-          _cachedAt == null) {
-        _add();
-      }
-    });
+    _refresh();
   }
+
+  /// Waiting for the router's list before this rule can be added. A
+  /// failed read keeps it, so Retry carries on with the add.
+  late _NewPortForward? _pendingAdd = widget._addOnOpen;
 
   Future<void> _hydrate() async {
     final entry = await LocalCache.load(_cacheKey);
@@ -2896,6 +2901,12 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+    final pending = _pendingAdd;
+    if (mounted && pending != null && _status != null && _cachedAt == null) {
+      setState(() => _pendingAdd = null);
+      // ignore: unawaited_futures
+      _addRule(pending);
+    }
   }
 
   // The router applies an add or delete at once, but its rule list can
@@ -2912,8 +2923,13 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
   /// the row without a real index (the new one) is locked.
   bool _lockRows = false;
 
+  /// Rules with a change on its way to the router: they show a
+  /// spinner from the moment the user confirms.
+  final _busyRows = <int>{};
+
   bool _locked(PortForwardRule r) =>
       _loading ||
+      _busyRows.contains(r.index) ||
       _cachedAt != null ||
       r.index < 0 ||
       (_settling && _lockRows);
@@ -3038,6 +3054,10 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
         x.internalPort == rule.internalPort &&
         x.localIp == rule.localIp);
 
+    setState(() {
+      _status = predicted;
+      _busyRows.add(r.index);
+    });
     final lost = await _send(
         () => widget.service.updatePortForward(
               serviceIndex: r.index,
@@ -3048,7 +3068,14 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
               localIp: rule.localIp,
             ),
         "Couldn't save the rule");
+    if (!mounted) return;
+    setState(() {
+      _busyRows.remove(r.index);
+      if (lost == null) _status = now;
+    });
     if (lost == null) return;
+    // _afterChange compares against what the router last said.
+    setState(() => _status = now);
     _afterChange(
       lost
           ? 'Sent "${rule.service}", waiting for the router to confirm'
@@ -3061,34 +3088,21 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     );
   }
 
-  late String? _presetIp = widget.newRuleForIp;
-
   Future<void> _add() async {
     final rule = await Navigator.of(context).push<_NewPortForward>(
-        MaterialPageRoute(
-            builder: (_) =>
-                EditPortForwardScreen(presetIp: _presetIp)));
-    _presetIp = null; // only the first form is filled in
+        MaterialPageRoute(builder: (_) => const EditPortForwardScreen()));
     if (rule == null || !mounted) return;
+    await _addRule(rule);
+  }
+
+  Future<void> _addRule(_NewPortForward rule) async {
     final now = _status;
     if (now == null) return;
     final before = now.rules.length;
-    final lost = await _send(
-        () => widget.service.addPortForward(
-              service: rule.service,
-              protocol: rule.protocol,
-              externalPort: rule.externalPort,
-              internalPort: rule.internalPort,
-              localIp: rule.localIp,
-            ),
-        "Couldn't add that");
-    if (lost == null) return;
-    _afterChange(
-      lost
-          ? 'Sent "${rule.service}", waiting for the router to confirm'
-          : 'Added "${rule.service}"',
-      (s) => s.rules.length == before + 1,
-      predicted: PortForwardStatus(enabled: now.enabled, rules: [
+    // The new rule is on screen at once, marked as in progress, and is
+    // taken back if the router refuses it.
+    setState(() {
+      _status = PortForwardStatus(enabled: now.enabled, rules: [
         ...now.rules,
         PortForwardRule(
           index: -1,
@@ -3099,10 +3113,33 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
           localIp: rule.localIp,
           enabled: true,
         ),
-      ]),
-      unconfirmed: 'The router did not confirm "${rule.service}". '
-          'The list shows what it has now.',
-    );
+      ]);
+      _lockRows = false;
+    });
+    final lost = await _send(
+        () => widget.service.addPortForward(
+              service: rule.service,
+              protocol: rule.protocol,
+              externalPort: rule.externalPort,
+              internalPort: rule.internalPort,
+              localIp: rule.localIp,
+            ),
+        "Couldn't add that");
+    if (!mounted) return;
+    if (lost == null) {
+      setState(() => _status = now);
+      return;
+    }
+    if (!lost) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Added "${rule.service}"')));
+    }
+    // The router's own list catches up within a minute or two; the row
+    // keeps its spinner until it does.
+    // ignore: unawaited_futures
+    _settle((s) => s.rules.length == before + 1,
+        unconfirmed: 'The router did not confirm "${rule.service}". '
+            'The list shows what it has now.');
   }
 
   Future<void> _remove(PortForwardRule r) async {
@@ -3141,8 +3178,11 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     final now = _status;
     if (now == null) return;
     final before = now.rules.length;
+    setState(() => _busyRows.add(r.index));
     final lost = await _send(
         () => widget.service.removePortForward(r.index), "Couldn't delete it");
+    if (!mounted) return;
+    setState(() => _busyRows.remove(r.index));
     if (lost == null) return;
     _afterChange(
       lost
@@ -3164,11 +3204,7 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Port forwarding'),
-        actions: [
-          IconButton(
-              onPressed: _loading ? null : _refresh,
-              icon: const Icon(Icons.refresh)),
-        ],
+        bottom: loadingBar(_loading),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _loading || _cachedAt != null ? null : _add,
@@ -3184,14 +3220,25 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
     if (_error != null && (s == null || _cachedAt == null)) {
       return RouterErrorView(error: _error!, onRetry: _refresh);
     }
-    if (s == null) return const Center(child: CircularProgressIndicator());
+    final pending = _pendingAdd;
+    if (s == null) {
+      return Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const CircularProgressIndicator(),
+          if (pending != null) ...[
+            const SizedBox(height: 16),
+            Text('Adding "${pending.service}"...'),
+          ],
+        ]),
+      );
+    }
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
         padding: const EdgeInsets.only(bottom: 90),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          if (_cachedAt != null)
+          if (_cachedAt != null && (pending == null || !_loading))
             SavedCopyNote(
                 at: _cachedAt!, reading: _loading, onRetry: _refresh),
           Padding(
@@ -3207,18 +3254,29 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
                   : 'Port forwarding disabled'),
             ]),
           ),
-          if (s.rules.isEmpty)
+          if (s.rules.isEmpty && pending == null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 60),
               child: Center(
-                child: FilledButton.icon(
-                  onPressed: _loading || _cachedAt != null ? null : _add,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add rule'),
-                ),
+                child: Text('No ports open',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color:
+                            Theme.of(context).colorScheme.onSurfaceVariant)),
               ),
             ),
           for (final r in s.rules) _ruleTile(r),
+          // A rule waiting for the router's list is already shown, in
+          // progress, so the screen does not change shape when it goes.
+          if (pending != null)
+            _ruleTile(PortForwardRule(
+              index: -1,
+              service: pending.service,
+              protocol: pending.protocol,
+              externalPort: pending.externalPort,
+              internalPort: pending.internalPort,
+              localIp: pending.localIp,
+              enabled: true,
+            )),
         ],
       ),
     );
@@ -3274,11 +3332,20 @@ class _PortForwardScreenState extends State<PortForwardScreen> {
         ),
       ),
       onTap: _locked(r) ? null : () => _edit(r),
-      trailing: IconButton(
-        icon: const Icon(Icons.delete_outline),
-        onPressed: _locked(r) ? null : () => _remove(r),
-        tooltip: 'Delete rule',
-      ),
+      // A rule the router has not listed yet shows that it is on its way.
+      trailing: r.index < 0 || _busyRows.contains(r.index)
+          ? const Padding(
+              padding: EdgeInsets.all(12),
+              child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.4)),
+            )
+          : IconButton(
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _locked(r) ? null : () => _remove(r),
+              tooltip: 'Delete rule',
+            ),
     );
   }
 }
@@ -3338,6 +3405,7 @@ class _EditPortForwardScreenState extends State<EditPortForwardScreen> {
   @override
   void dispose() {
     _service.dispose();
+    _serviceFocus.dispose();
     _externalPort.dispose();
     _internalPort.dispose();
     _localIp.dispose();
@@ -3368,6 +3436,78 @@ class _EditPortForwardScreenState extends State<EditPortForwardScreen> {
   void _snack(String s) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
 
+  final _serviceFocus = FocusNode();
+
+  /// Fills the form from a known service.
+  void _useTemplate(PortTemplate t) {
+    setState(() {
+      _service.text = t.name;
+      _protocol = t.protocol;
+      _externalPort.text = '${t.port}';
+      _internalPort.text = '${t.port}';
+    });
+    _serviceFocus.unfocus();
+  }
+
+  Widget _serviceField() {
+    return RawAutocomplete<PortTemplate>(
+      textEditingController: _service,
+      focusNode: _serviceFocus,
+      displayStringForOption: (t) => t.name,
+      optionsBuilder: (v) => matchPortTemplates(v.text),
+      onSelected: _useTemplate,
+      fieldViewBuilder: (context, ctrl, focus, onSubmit) => TextField(
+        controller: ctrl,
+        focusNode: focus,
+        textInputAction: TextInputAction.next,
+        decoration: const InputDecoration(
+          border: OutlineInputBorder(),
+          labelText: 'Service',
+          hintText: 'Pick one or type a name',
+        ),
+      ),
+      optionsViewBuilder: (context, onSelected, options) {
+        final cs = Theme.of(context).colorScheme;
+        return Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            elevation: 6,
+            color: cs.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: 264,
+                maxWidth: MediaQuery.of(context).size.width - 32,
+              ),
+              child: ListView.builder(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                itemCount: options.length,
+                itemBuilder: (context, i) {
+                  final t = options.elementAt(i);
+                  return ListTile(
+                    dense: true,
+                    leading: Icon(
+                        iconForPortForward(
+                            name: t.name, externalPort: t.port),
+                        size: 20,
+                        color: cs.onSurfaceVariant),
+                    title: Text(t.name),
+                    trailing: Text('${t.protocolLabel} ${t.port}',
+                        style: TextStyle(
+                            color: cs.onSurfaceVariant, fontSize: 13)),
+                    onTap: () => onSelected(t),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -3376,19 +3516,17 @@ class _EditPortForwardScreenState extends State<EditPortForwardScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          TextField(
-            controller: _service,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              labelText: 'Service name',
-              hintText: 'e.g. SSH, HomeAssistant',
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(children: [
-            Expanded(
+          // Name and protocol share a row: a known service sets both.
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: _serviceField()),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 132,
               child: DropdownButtonFormField<String>(
+                // Rebuilt when a template changes the protocol.
+                key: ValueKey(_protocol),
                 initialValue: _protocol,
+                isExpanded: true,
                 decoration: const InputDecoration(
                   border: OutlineInputBorder(),
                   labelText: 'Protocol',
@@ -3396,7 +3534,8 @@ class _EditPortForwardScreenState extends State<EditPortForwardScreen> {
                 items: const [
                   DropdownMenuItem(value: 'tcp', child: Text('TCP')),
                   DropdownMenuItem(value: 'udp', child: Text('UDP')),
-                  DropdownMenuItem(value: 'tcpandudp', child: Text('TCP + UDP')),
+                  DropdownMenuItem(
+                      value: 'tcpandudp', child: Text('TCP + UDP')),
                 ],
                 onChanged: (v) => setState(() => _protocol = v ?? 'tcp'),
               ),
@@ -3438,11 +3577,14 @@ class _EditPortForwardScreenState extends State<EditPortForwardScreen> {
               hintText: '192.168.212.100',
             ),
           ),
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: _save,
-            icon: Icon(_editing ? Icons.check : Icons.add),
-            label: Text(_editing ? 'Save changes' : 'Add rule'),
+          const SizedBox(height: 20),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
+              onPressed: _save,
+              icon: Icon(_editing ? Icons.check : Icons.add),
+              label: Text(_editing ? 'Save' : 'Add rule'),
+            ),
           ),
         ],
       ),
@@ -3500,9 +3642,6 @@ class _LanScanScreenState extends State<LanScanScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('LAN Scan'),
-        actions: [
-          IconButton(onPressed: _running ? null : _run, icon: const Icon(Icons.refresh)),
-        ],
       ),
       body: _body(),
     );
@@ -3534,7 +3673,12 @@ class _LanScanScreenState extends State<LanScanScreen> {
         Expanded(
           child: hosts == null
               ? const Center(child: CircularProgressIndicator())
-              : ListView.builder(
+              : RefreshIndicator(
+                  onRefresh: () async {
+                    if (!_running) await _run();
+                  },
+                  child: ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   itemCount: hosts.length,
                   itemBuilder: (ctx, i) {
                     final h = hosts[i];
@@ -3545,7 +3689,7 @@ class _LanScanScreenState extends State<LanScanScreen> {
                           h.hostname != null && h.hostname != h.ipv4 ? Text(h.ipv4) : null,
                     );
                   },
-                ),
+                )),
         ),
       ],
     );

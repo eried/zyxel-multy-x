@@ -187,13 +187,13 @@ class _WanScreenState extends State<WanScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Internet (WAN)'),
-        actions: [
-          IconButton(
-              onPressed: _busy ? null : _reload,
-              icon: const Icon(Icons.refresh)),
-        ],
       ),
-      body: ListView(
+      body: RefreshIndicator(
+        onRefresh: () async {
+          if (!_busy) await _reload();
+        },
+        child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(12),
         children: [
           if (_busy) const LinearProgressIndicator(),
@@ -269,7 +269,7 @@ class _WanScreenState extends State<WanScreen> {
             ),
           ],
         ],
-      ),
+      )),
     );
   }
 
