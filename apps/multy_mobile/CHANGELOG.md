@@ -69,6 +69,10 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   marker move to a clear spot instead of sitting on a name.
 
 ### Fixed
+- **Nothing goes into phone backups.** Android would include the
+  sign-in token and the saved copies in Google backups and in
+  phone-to-phone transfers. Both are now switched off; a new phone
+  signs in again.
 - **Signing out removes saved copies.** The copies that make screens
   open quickly (WiFi names and passwords, the device list, port rules)
   stayed on the phone after sign-out. They are now deleted with the

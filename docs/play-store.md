@@ -99,7 +99,8 @@ returns an access token, which the app keeps on the phone and uses to
 talk to Zyxel's cloud and, through it, to the user's router. Device
 names, addresses and WiFi settings are read from the router and shown;
 a copy is kept on the phone so screens open quickly. None of it is sent
-to the developer or to anyone other than Zyxel.
+to the developer or to anyone other than Zyxel. The app's files are
+excluded from Android backups and phone-to-phone transfers.
 
 ## 6. Privacy policy
 
