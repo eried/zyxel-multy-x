@@ -37,7 +37,9 @@ class WanInfo {
         : (ipMode == 'Static IP' ? 'Static IP' : 'Automatic (DHCP)');
     final d = dnsFromIsp
         ? 'DNS from provider'
-        : (dns.isEmpty ? 'no DNS set' : 'DNS ${dns.join(', ')}');
+        : (dns.isEmpty
+            ? 'no DNS set'
+            : 'DNS ${dnsPresetFor(dns)?.name ?? dns.join(', ')}');
     return '$how · $d';
   }
 

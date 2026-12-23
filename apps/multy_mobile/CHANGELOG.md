@@ -34,6 +34,11 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   someone asks for the WiFi.
 
 ### Changed
+- **Site rows say what is set.** DHCP reservations and Port forwarding
+  show a count ("3 devices keep their address", "5 ports open") once
+  their lists have been opened, in place of "Static IP per device" and
+  "WAN to LAN rules". Parental control reads "Cut a device off from
+  the internet". The Internet row names the DNS provider.
 - **Plainer wording.** DHCP reservations lead with the device's name
   (address and MAC beneath) and drop the extra pencil button, since
   tapping the row edits. Parental control's switch says "Blocking is

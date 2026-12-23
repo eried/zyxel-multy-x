@@ -27,7 +27,7 @@ void main() {
     expect(info.dns, ['8.8.4.4', '8.8.8.8']);
     expect(info.dnsFromIsp, isFalse);
     expect(info.mtu, 1500);
-    expect(info.summary, 'Automatic (DHCP) · DNS 8.8.4.4, 8.8.8.8');
+    expect(info.summary, 'Automatic (DHCP) · DNS Google');
   });
 
   test('provider DNS and missing tree', () {

@@ -683,11 +683,30 @@ class _SiteScreenState extends State<SiteScreen>
   bool _fromCache = false;
   String get _cacheKey => 'site:${widget.service.routerJid}';
 
+  /// How many addresses are reserved and ports open, for the rows that
+  /// lead to those lists. Read from their saved copies, so it costs
+  /// the router nothing; null until those screens have been opened.
+  int? _reservedCount;
+  int? _portCount;
+
+  Future<void> _loadCounts() async {
+    final jid = widget.service.routerJid;
+    final dhcp = (await LocalCache.load('dhcp:$jid'))?.data;
+    final ports = (await LocalCache.load('portfw:$jid'))?.data;
+    if (!mounted) return;
+    setState(() {
+      _reservedCount = dhcp is List ? dhcp.length : null;
+      final rules = ports is Map ? ports['port-forward-rules'] : null;
+      _portCount = rules is List ? rules.length : null;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     _hydrateFromCache();
     _refresh();
+    _loadCounts();
     widget.service.reconnected.addListener(_onReconnected);
   }
 
@@ -933,27 +952,42 @@ class _SiteScreenState extends State<SiteScreen>
               child: ListTile(
                 leading: const Icon(Icons.pin),
                 title: const Text('DHCP reservations'),
-                subtitle: const Text('Static IP per device'),
+                subtitle: Text(switch (_reservedCount) {
+                  null => 'Keep a device on the same address',
+                  0 => 'No device has a fixed address',
+                  1 => '1 device keeps its address',
+                  final n => '$n devices keep their address',
+                }),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => DhcpScreen(service: widget.service))),
+                onTap: () => Navigator.of(context)
+                    .push(MaterialPageRoute(
+                        builder: (_) => DhcpScreen(service: widget.service)))
+                    .then((_) => _loadCounts()),
               ),
             ),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.swap_horiz),
                 title: const Text('Port forwarding'),
-                subtitle: const Text('WAN to LAN rules'),
+                subtitle: Text(switch (_portCount) {
+                  null => 'Let the internet reach a device',
+                  0 => 'No ports open',
+                  1 => '1 port open',
+                  final n => '$n ports open',
+                }),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => PortForwardScreen(service: widget.service))),
+                onTap: () => Navigator.of(context)
+                    .push(MaterialPageRoute(
+                        builder: (_) =>
+                            PortForwardScreen(service: widget.service)))
+                    .then((_) => _loadCounts()),
               ),
             ),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.block),
                 title: const Text('Parental control'),
-                subtitle: const Text('Block devices by MAC'),
+                subtitle: const Text('Cut a device off from the internet'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) =>
