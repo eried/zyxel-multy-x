@@ -29,12 +29,22 @@ See [`apps/multy_mobile/CHANGELOG.md`](apps/multy_mobile/CHANGELOG.md).
   **unpaired** / factory-reset unit — see below).
 - `multyctl probe` — inventory which modules the current device will serve.
 
-**OpenMulty Android app** (`apps/multy_mobile/`)
+**Open Multy Android app** (`apps/multy_mobile/`)
 
 - MyZyxel OAuth sign-in and paired-device listing.
 - Site view: devices online, mesh nodes and their uplinks.
+- Mesh map: every device around the unit it is connected to, with
+  signal strength, filters and a layout you can arrange by dragging.
 - WiFi SSID + passphrase edit (main and guest, both bands at once).
-- DHCP reservations CRUD, port-forward rules CRUD.
+  Show or copy a network's password, or show a QR code a guest scans
+  to join.
+- DHCP reservations: add, change, remove.
+- Port forwarding: add, change, remove. The form suggests about 45
+  known services (games, VPNs, home servers) and fills in protocol and
+  ports; it opens straight from a device and can reserve the device's
+  address in the same step.
+- DNS servers with one-tap presets (Cloudflare, Google, Quad9 and
+  others), UPnP and LED switches.
 - Parental control: block or unblock a device by MAC.
 - Firewall master toggle, reboot.
 - All-settings probe: firewall / AiShield / WAN / UPnP /
