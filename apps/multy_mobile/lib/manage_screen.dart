@@ -211,9 +211,9 @@ class _ManageScreenState extends State<ManageScreen> {
                         if (!mounted) return;
                         messenger.showSnackBar(SnackBar(
                           content: Text(v
-                              ? 'Cache on. Mesh and Devices will remember '
-                                  'their last snapshot.'
-                              : 'Cache off. Snapshots cleared.'),
+                              ? 'Saved copies are on.'
+                              : 'Saved copies are off. The ones on '
+                                  'this phone were deleted.'),
                         ));
                       },
               ),

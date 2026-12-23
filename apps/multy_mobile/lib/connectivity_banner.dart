@@ -99,7 +99,7 @@ class _ConnectivityBannerState extends State<ConnectivityBanner> {
                       ? 'Reconnecting...'
                       : age == null
                           ? "Can't reach the router. Tap to retry."
-                          : 'Offline · cached data ($age) · tap to retry',
+                          : 'Offline. Last reached the router $age. Tap to retry.',
                   style: TextStyle(
                     color: cs.onErrorContainer,
                     fontSize: 13,

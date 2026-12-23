@@ -877,9 +877,8 @@ class _SiteScreenState extends State<SiteScreen>
     final model = s.model.isEmpty ? 'Zyxel router' : s.model;
     final at = _fetchedAt;
     if (at == null) return model;
-    return _fromCache
-        ? '$model · cached ${relativeAge(at)}'
-        : '$model · ${relativeAge(at)}';
+    // A saved copy is already named in the line under the title.
+    return _fromCache ? model : '$model · ${relativeAge(at)}';
   }
 
   Future<void> _confirmReboot() async {
