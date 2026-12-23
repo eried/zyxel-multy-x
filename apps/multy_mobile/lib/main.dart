@@ -199,7 +199,9 @@ class _LoginScreenState extends State<LoginScreen> {
         auth.authorizeUrl(),
         mode: LaunchMode.externalApplication,
       );
-      if (!ok) setState(() => _error = 'Could not open browser');
+      if (!ok && mounted) {
+        setState(() => _error = 'Could not open browser');
+      }
     } catch (e) {
       debugPrint('[error] open browser: $e');
       setState(() => _error = 'Could not open browser');
@@ -3839,6 +3841,7 @@ class _LanScanScreenState extends State<LanScanScreen> {
       if (ip == null) throw Exception('Could not find local IPv4 interface');
       final parts = ip.split('.');
       final subnet = '${parts[0]}.${parts[1]}.${parts[2]}.0/24';
+      if (!mounted) return;
       setState(() => _subnet = subnet);
       final hosts = await _scanner.scanSubnet(ip,
           onProgress: (p) => mounted ? setState(() => _progress = p) : null);
