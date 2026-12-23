@@ -97,8 +97,13 @@ class LocalCache {
         'at': DateTime.now().toIso8601String(),
         'data': data,
       }));
-      // Signed out while the file was being written.
-      if (!always && _signedOut && f.existsSync()) f.deleteSync();
+      // Signed out, or saved copies switched off, while the file was
+      // being written.
+      if (!always &&
+          (_signedOut || _enabledCached == false) &&
+          f.existsSync()) {
+        f.deleteSync();
+      }
     } catch (_) {
       // Non-fatal — the view already has fresh data.
     }

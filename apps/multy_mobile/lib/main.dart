@@ -3934,8 +3934,8 @@ class SavedCopyNote extends StatelessWidget {
             Expanded(
               child: Text(
                 reading
-                    ? 'Saved copy from ${relativeAge(at)}. Reading the router...'
-                    : 'Saved copy from ${relativeAge(at)}. '
+                    ? '${savedCopyLabel(at)}. Reading the router...'
+                    : '${savedCopyLabel(at)}. '
                         "Can't reach the router, tap to retry.",
                 style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
               ),
