@@ -26,6 +26,11 @@ semver — we're pre-1.0 so breaking changes land in 0.x minor bumps.
   someone asks for the WiFi.
 
 ### Changed
+- **Plainer wording.** DHCP reservations lead with the device's name
+  (address and MAC beneath) and drop the extra pencil button, since
+  tapping the row edits. Parental control's switch says "Blocking is
+  on" or "Blocking is off" instead of "enabled" beside an off switch.
+  "Cache Mesh and Devices on disk" is now "Saved copies".
 - **"Open a port to this device"** goes straight to the form. The rule
   list no longer flashes by first, and backing out returns to where
   you were.

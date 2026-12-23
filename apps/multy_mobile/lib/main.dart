@@ -2855,22 +2855,25 @@ class _DhcpScreenState extends State<DhcpScreen> {
                 icon: Icons.push_pin_outlined,
                 tint: AppPalette.accent,
               ),
-              title: Text(r.ip, style: const TextStyle(fontWeight: FontWeight.w500)),
+              // The device's name leads, as on every other list; the
+              // row itself opens the editor.
+              title: Text(
+                  _nameFor(r.mac).isEmpty
+                      ? r.mac.toUpperCase()
+                      : _nameFor(r.mac),
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                  overflow: TextOverflow.ellipsis),
               subtitle: Text(
-                  '${r.mac.toUpperCase()}${_nameFor(r.mac).isEmpty ? '' : ' · ${_nameFor(r.mac)}'}'),
+                  _nameFor(r.mac).isEmpty
+                      ? r.ip
+                      : '${r.ip} · ${r.mac.toUpperCase()}',
+                  overflow: TextOverflow.ellipsis),
               onTap: busy ? null : () => _edit(r),
-              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: busy ? null : () => _edit(r),
-                  tooltip: 'Change address',
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: busy ? null : () => _remove(r),
-                  tooltip: 'Remove reservation',
-                ),
-              ]),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline),
+                onPressed: busy ? null : () => _remove(r),
+                tooltip: 'Remove reservation',
+              ),
             ),
         ],
       ),

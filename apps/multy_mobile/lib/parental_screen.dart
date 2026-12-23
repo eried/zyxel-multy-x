@@ -267,7 +267,7 @@ class _ParentalControlScreenState extends State<ParentalControlScreen> {
           SwitchListTile(
             value: _enabled,
             onChanged: _loading ? null : _toggle,
-            title: const Text('Parental control enabled'),
+            title: Text(_enabled ? 'Blocking is on' : 'Blocking is off'),
             subtitle: Text(_enabled
                 ? (rules.isEmpty
                     ? 'No rules yet. Tap Block a device to add one.'

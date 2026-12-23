@@ -162,7 +162,7 @@ class _ManageScreenState extends State<ManageScreen> {
                 leading: const Icon(Icons.save_alt),
                 title: const Text('Export router snapshot'),
                 subtitle: Text(
-                  'Dump every probed module + firmware state to a JSON file.',
+                  'Saves everything the app can read from the router to a file.',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 12,
@@ -190,13 +190,12 @@ class _ManageScreenState extends State<ManageScreen> {
             Card(
               child: SwitchListTile(
                 secondary: const Icon(Icons.save_outlined),
-                title: const Text('Cache Mesh and Devices on disk'),
+                title: const Text('Saved copies'),
                 subtitle: Text(
                   _cacheEnabled == false
-                      ? 'Off - every open refetches from the router.'
-                      : 'On - last snapshot shows instantly on open. '
-                          'Turn off if you want the view to always reflect '
-                          'the router live.',
+                      ? 'Off: screens wait for the router every time.'
+                      : 'On: screens show the last reading at once, '
+                          'then update from the router.',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 12,
